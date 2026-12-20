@@ -61,6 +61,8 @@ The original board trial introduced schema version 2 and a snapshot backup at `g
 | Home content and order | [Dashboard](src/app/index.js) |
 | Navigation and routes | [Menu and helpers](src/navigation.js), [section mapping](src/app/%5Bsection%5D.js) and [root layout](src/app/_layout.js) |
 | Work item details and forms | [Item screen](src/app/item/%5Bid%5D.js) and [shared editor](src/app/edit/%5Bkind%5D.js) |
+| Form fields, defaults and validation | [Editor rules](src/editor.js) |
+| Planning record cards and timelines | [Planning record](src/components/PlanningRecord.js) and [timeline](src/components/PlanningTimeline.js) |
 | Feature behavior and shared UI | [Screens](src/screens/) and [components](src/components/) |
 | Colors and typography | [Theme](src/styles/theme.js) |
 | Layout and styling | [Dashboard cards](src/styles/dashboard.js), [navigation and panels](src/styles/shell.js) and [shared controls](src/styles/ui.js) |

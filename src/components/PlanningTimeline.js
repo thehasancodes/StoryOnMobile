@@ -7,12 +7,16 @@ import { Button, Tile } from './Controls';
 import { ui as s } from '../styles/ui';
 import { timeline as t } from '../styles/timeline';
 
-export default function PlanningTimeline({ data, resources }) {
-  const layout = useMemo(() => timelineLayout(resources.flatMap(resource => data[resource].map(row => ({
+function timelineRecords(data, resources) {
+  return resources.flatMap(resource => data[resource].map(row => ({
     id: resource + ':' + row.id, recordId: row.id, resource, title: row.name || row.title,
     range: planningRange(resource, row), label: planningDateLabel(resource, row),
     progress: resource === 'milestones' ? row.progress : planningScope(data, resource, row.id).progress,
-  })))), [data, resources]);
+  })));
+}
+
+export default function PlanningTimeline({ data, resources }) {
+  const layout = useMemo(() => timelineLayout(timelineRecords(data, resources)), [data, resources]);
   const open = row => edit(row.resource, { id: row.recordId });
   return <View style={s.space}>
     {!!layout.dated.length && <>

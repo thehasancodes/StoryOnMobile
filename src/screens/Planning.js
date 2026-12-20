@@ -4,27 +4,35 @@ import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../Workspace';
 import { useToday } from '../hooks';
 import { edit, go, openItem } from '../navigation';
-import { dateKey, planningLinks, planningScope } from '../model';
-import { cycleCountdown, eventsOnDay, planningDateLabel, planningEvents, validDate } from '../planningDates';
+import { dateKey, planningScope } from '../model';
+import { eventsOnDay, planningDateLabel, planningEvents, validDate } from '../planningDates';
 import { ui as s } from '../styles/ui';
 import { colors } from '../styles/theme';
 import Panel from '../components/Panel';
 import CalendarPanel from '../components/CalendarPanel';
 import PlanningTimeline from '../components/PlanningTimeline';
+import PlanningRecord from '../components/PlanningRecord';
 import StatsRow from '../components/StatsRow';
 import TaskRow from '../components/TaskRow';
 import { Button, Choices, Field, Progress, Tile, Toggle } from '../components/Controls';
+
+const releaseResources = ['releases'];
+const roadmapResources = ['modules', 'milestones', 'releases'];
 
 export function Plan({ title }) {
   const { data } = useWorkspace();
   const today = useToday();
   const kind = title.toLowerCase();
   const singular = kind.slice(0, -1);
-  const linked = Object.values(planningLinks).includes(kind);
   const [milestoneFilter, setMilestoneFilter] = useState('Active');
   const [releaseView, setReleaseView] = useState('List');
-  const rows = data[kind].filter(row => kind !== 'milestones' || (milestoneFilter === 'Completed' ? row.progress === 100 : row.progress !== 100));
-  if (kind === 'milestones' && milestoneFilter === 'Completed') rows.sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+  const isMilestones = kind === 'milestones';
+  const showCompleted = milestoneFilter === 'Completed';
+  const showTimeline = kind === 'releases' && releaseView === 'Timeline';
+  const rows = data[kind].filter(row => !isMilestones || (row.progress === 100) === showCompleted);
+  if (isMilestones && showCompleted) {
+    rows.sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+  }
   return <>
     <View style={s.between}>
       <Text style={s.title}>{title}</Text>
@@ -32,31 +40,10 @@ export function Plan({ title }) {
     </View>
     {kind === 'milestones' && <Choices label="Milestones" options={['Active', 'Completed']} value={milestoneFilter} onChange={setMilestoneFilter} />}
     {kind === 'releases' && <Choices label="Release view" options={['List', 'Timeline']} value={releaseView} onChange={setReleaseView} />}
-    {kind === 'releases' && releaseView === 'Timeline' ? <PlanningTimeline data={data} resources={['releases']} /> : <>
-    {!rows.length && <Text style={s.muted}>No {kind === 'milestones' ? milestoneFilter.toLowerCase() + ' ' : ''}{kind} yet.</Text>}
-    {rows.map(row => {
-      const scope = linked ? planningScope(data, kind, row.id) : null;
-      return <Panel key={row.id} title={row.name || row.title}
-      subtitle={[row.status, row.project, kind === 'initiatives' ? '' : planningDateLabel(kind, row), row.lead || row.owner].filter(Boolean).join(' · ')}
-      actionLabel="Edit" onAction={() => edit(kind, { id: row.id })}>
-      <View style={s.space}>
-        {kind === 'cycles' && <Text style={s.label}>{cycleCountdown(row, today)}</Text>}
-        {kind === 'milestones' && row.progress === 100 && <Text style={s.muted}>
-          {row.completedAt ? 'Completed ' + new Date(row.completedAt).toLocaleDateString() : 'Completed · completion date was not recorded'}
-        </Text>}
-        <Progress value={scope ? scope.progress : row.progress} color={row.color} />
-        {scope ? <>
-          <Text style={s.muted}>{scope.completed} of {scope.total} linked items completed</Text>
-          {!scope.total && <Text style={s.muted}>Assign this {singular} when editing a work item to start tracking progress.</Text>}
-          {scope.items.map(item => <Tile key={item.id} title={item.title} note={item.id + ' · ' + item.status}
-            onPress={() => openItem(item.id)} />)}
-        </> : <>
-          {!!row.total && <Text style={s.muted}>{row.completed} of {row.total} completed</Text>}
-          {!!row.items && <Text style={s.muted}>{row.items} work items</Text>}
-        </>}
-        {!!row.projects && <Text style={s.muted}>{row.projects} projects</Text>}
-      </View>
-    </Panel>; })}</>}
+    {showTimeline ? <PlanningTimeline data={data} resources={releaseResources} /> : <>
+      {!rows.length && <Text style={s.muted}>No {kind === 'milestones' ? milestoneFilter.toLowerCase() + ' ' : ''}{kind} yet.</Text>}
+      {rows.map(row => <PlanningRecord key={row.id} data={data} kind={kind} row={row} today={today} />)}
+    </>}
   </>;
 }
 
@@ -85,7 +72,7 @@ export function Calendar() {
 export function Roadmap() {
   const { data } = useWorkspace();
   return <>
-    <Panel title="Planning timeline"><PlanningTimeline data={data} resources={['modules', 'milestones', 'releases']} /></Panel>
+    <Panel title="Planning timeline"><PlanningTimeline data={data} resources={roadmapResources} /></Panel>
     {['Milestones', 'Releases', 'Modules'].map(name => <Panel key={name} title={name}
       actionLabel="View all →" onAction={() => go(name)}>
       <View style={s.space}>{data[name.toLowerCase()].map(r =>
