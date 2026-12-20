@@ -51,8 +51,22 @@ export function transition(item, status) {
   return { status, previous: status === 'Done' ? item.status : undefined };
 }
 
+export const planningLinks = { cycleId: 'cycles', moduleId: 'modules', releaseId: 'releases' };
+
+export function planningScope(data, resource, id) {
+  const field = Object.keys(planningLinks).find(key => planningLinks[key] === resource);
+  const items = field ? data.items.filter(item => item[field] === id) : [];
+  const completed = items.filter(item => item.status === 'Done').length;
+  return { items, completed, total: items.length, progress: items.length ? Math.round(completed * 100 / items.length) : 0 };
+}
+
 // Only the demo service allocates local IDs. The API adapter must use server IDs and versions.
 export function applyChange(data, { resource, id, values }, now = Date.now()) {
+  if (resource === 'items') {
+    for (const [field, collection] of Object.entries(planningLinks)) {
+      if (values[field] && !data[collection].some(row => row.id === values[field])) throw Error('Missing planning record');
+    }
+  }
   const rows = data[resource];
   let next;
   if (resource === 'settings') next = { ...rows, ...values };
@@ -63,6 +77,7 @@ export function applyChange(data, { resource, id, values }, now = Date.now()) {
     next = rows.map(row => row.id === id ? { ...row, ...values, id } : row);
   } else {
     let key = String(now);
+    while (rows.some(row => row.id === key)) key += '-1';
     if (resource === 'items') {
       const project = data.projects.find(p => p.id === values.project);
       if (!project) throw Error('Missing project');

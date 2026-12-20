@@ -3,7 +3,7 @@ import { FlatList, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../Workspace';
 import { edit, go, openItem, sections } from '../navigation';
-import { matches } from '../model';
+import { matches, transition } from '../model';
 import { statuses } from '../data';
 import { ui as s } from '../styles/ui';
 import { colors } from '../styles/theme';
@@ -69,11 +69,30 @@ export function WorkList({ search = false }) {
     renderItem={({ item }) => <TaskRow task={item} compact={data.settings.compact} onOpen={() => openItem(item.id)} />} />;
 }
 
+function BoardCard({ item }) {
+  const { save } = useWorkspace();
+  const [expanded, setExpanded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  async function move(status) {
+    if (saving || status === item.status) return;
+    setSaving(true);
+    try {
+      if (await save('items', transition(item, status), item.id, item.id + ' moved to ' + status)) setExpanded(false);
+    } finally { setSaving(false); }
+  }
+  return <View style={s.tight}>
+    <TaskRow task={item} onOpen={() => openItem(item.id)} />
+    <Button color={colors.cream} disabled={saving} accessibilityLabel={(expanded ? 'Cancel moving ' : 'Move ') + item.id}
+      onPress={() => setExpanded(!expanded)}>{saving ? 'Saving...' : expanded ? 'Cancel move' : 'Move'}</Button>
+    {expanded && <Choices label={'Move ' + item.id + ' to'} options={statuses} value={item.status} onChange={move} disabled={saving} />}
+  </View>;
+}
+
 export function Board() {
   const { summary } = useWorkspace();
   return <>
     <Text style={s.title}>Board</Text>
-    <Text style={s.muted}>Swipe across the columns. Tap a quest to change its status.</Text>
+    <Text style={s.muted}>Swipe across the columns. Use Move to change status, or tap a quest for details.</Text>
     <ScrollView horizontal snapToInterval={277} decelerationRate="fast" contentContainerStyle={s.lanes}>
       {statuses.map(status => {
         const items = summary.tasks.filter(item => item.status === status);
@@ -82,7 +101,7 @@ export function Board() {
             <Text style={s.heading}>{status} · {items.length}</Text>
             <Button onPress={() => edit('items', { status })}>＋</Button>
           </View>
-          {items.map(item => <TaskRow key={item.id} task={item} onOpen={() => openItem(item.id)} />)}
+          {items.map(item => <BoardCard key={item.id} item={item} />)}
         </View>;
       })}
     </ScrollView>

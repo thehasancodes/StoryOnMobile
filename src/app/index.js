@@ -11,7 +11,7 @@ import { Progress, Tile } from '../components/Controls';
 import Team from '../screens/Team';
 import { go } from '../navigation';
 import { useWorkspace } from '../Workspace';
-import { transition } from '../model';
+import { planningScope, transition } from '../model';
 import { ui as s } from '../styles/ui';
 
 export default function Home() {
@@ -33,7 +33,7 @@ export default function Home() {
       onOpenProject={p => go('Work items', { project: p.id })} />
     <QuestsPanel tasks={tasks.slice(0, 4)} onToggle={toggle} onViewAll={() => go('Work items')} />
     {cycle && <Panel title={cycle.name} subtitle={cycle.dates} actionLabel="Cycles →" onAction={() => go('Cycles')}>
-      <Progress value={cycle.progress} />
+      <Progress value={planningScope(data, 'cycles', cycle.id).progress} />
     </Panel>}
     <CalendarPanel items={tasks} onSelect={day => go('Calendar', { day })} />
     <View onLayout={e => { membersY.current = e.nativeEvent.layout.y; }}><Team /></View>

@@ -6,7 +6,7 @@ import { Button, Choices, Field } from '../../components/Controls';
 import { useWorkspace } from '../../Workspace';
 import { statuses } from '../../data';
 import { back } from '../../navigation';
-import { dateKey, transition } from '../../model';
+import { dateKey, planningLinks, transition } from '../../model';
 import { ui as s } from '../../styles/ui';
 import { colors } from '../../styles/theme';
 
@@ -14,11 +14,12 @@ import { colors } from '../../styles/theme';
 const forms = {
   projects: ['project', { name: 'Project name', key: 'Project key', description: 'Description' }],
   items: ['work item', { title: 'Title', description: 'Description', project: 'Project', type: 'Type', status: 'Status',
-    priority: 'Priority', assignee: 'Assignee', labels: 'Labels, comma separated', estimate: 'Points', due: 'Deadline (YYYY-MM-DD)' }],
+    priority: 'Priority', assignee: 'Assignee', labels: 'Labels, comma separated', estimate: 'Points', due: 'Deadline (YYYY-MM-DD)',
+    cycleId: 'Cycle', moduleId: 'Module', releaseId: 'Release' }],
   pages: ['page', { title: 'Page title', category: 'Category', preview: 'Page content · Markdown' }],
-  cycles: ['cycle', { name: 'Cycle name', dates: 'Date range', status: 'Status', progress: 'Progress (%)' }],
-  modules: ['module', { name: 'Module name', project: 'Project', lead: 'Lead', dates: 'Date range', progress: 'Progress (%)' }],
-  releases: ['release', { name: 'Release name', date: 'Target date', progress: 'Progress (%)' }],
+  cycles: ['cycle', { name: 'Cycle name', dates: 'Date range', status: 'Status' }],
+  modules: ['module', { name: 'Module name', project: 'Project', lead: 'Lead', dates: 'Date range' }],
+  releases: ['release', { name: 'Release name', date: 'Target date' }],
   milestones: ['milestone', { title: 'Milestone', project: 'Project', date: 'Target date', progress: 'Progress (%)' }],
   initiatives: ['initiative', { name: 'Initiative', owner: 'Owner', progress: 'Progress (%)' }],
   roles: ['role', { name: 'Role name', access: 'Access summary' }],
@@ -38,6 +39,8 @@ export default function Editor() {
   const projects = data.projects.filter(p => !p.archived || p.id === record?.project);
   const people = ['Guildmaster', ...data.members.map(m => m.name)];
   const options = {
+    ...Object.fromEntries(Object.entries(planningLinks).map(([field, collection]) =>
+      [field, [['', 'Unassigned'], ...data[collection].map(row => [row.id, row.name])]])),
     project: projects.map(p => [kind === 'items' ? p.id : p.name, p.name]),
     assignee: people, lead: people, owner: people, priority: ['High', 'Medium', 'Low'],
     type: kind === 'fields' ? ['Text', 'Dropdown', 'Number', 'Release'] : ['Task', 'Bug', 'Story'],
@@ -50,10 +53,11 @@ export default function Editor() {
     const defaults = {
       items: { type: 'Task', assignee: 'Guildmaster', status: statuses.includes(String(params.status)) ? params.status : 'Todo',
         priority: 'Medium', estimate: 3, due: params.day || '', project: projects.find(p => p.id === params.project)?.id || projects[0]?.id,
-        subtasks: [], comments: [], relations: [], files: [] },
+        subtasks: [], comments: [], relations: [], files: [], cycleId: '', moduleId: '', releaseId: '' },
       projects: { color: 'mint', icon: '✨', name: params.template || '' },
       pages: { icon: '📝', category: 'Wiki', author: 'Guildmaster' },
-      desk: { status: 'New', priority: 'Medium' }, cycles: { status: 'Upcoming' },
+      desk: { status: 'New', priority: 'Medium' }, cycles: { status: 'Upcoming', progress: 0 },
+      modules: { progress: 0 }, releases: { progress: 0 },
       fields: { type: 'Text', used: 'All work items' },
     };
     return { ...defaults[kind] };
@@ -71,7 +75,7 @@ export default function Editor() {
         const n = Number(values[key] || 0);
         if (!Number.isFinite(n) || n < 0 || (key === 'progress' && n > 100)) return setError('Invalid ' + label);
         values[key] = n;
-      } else if (!values[key] && !['description', 'preview', 'labels', 'due'].includes(key)) return setError(label + ' is required.');
+      } else if (!values[key] && !['description', 'preview', 'labels', 'due', ...Object.keys(planningLinks)].includes(key)) return setError(label + ' is required.');
     }
     if (kind === 'items') {
       if (values.due && (!/^\d{4}-\d{2}-\d{2}$/.test(values.due) ||
@@ -84,12 +88,12 @@ export default function Editor() {
       if (!/^[A-Z0-9]{1,10}$/.test(values.key) || data.projects.some(p => p.id !== record?.id && p.key === values.key))
         return setError('Choose a unique key with 1–10 letters or digits.');
     }
-    if (kind === 'cycles' && record?.total) values.completed = Math.round(record.total * values.progress / 100);
     if (kind === 'pages') values.updated = new Date().toLocaleDateString();
     if (await save(kind, values, record?.id, 'Saved on this device.')) back();
   }
 
   return <Screen title={(record ? 'Edit ' : 'New ') + name}>
+    {Object.values(planningLinks).includes(kind) && <Text style={s.muted}>Progress is calculated from linked work items.</Text>}
     {Object.entries(fields).map(([key, label]) => {
       const change = v => setForm(current => ({ ...current, [key]: v }));
       return options[key] ? <Choices key={key} label={label} options={options[key]} value={form[key]} onChange={change} /> :

@@ -23,6 +23,15 @@ Scan the QR code with an SDK-compatible Expo Go client or open the project in a 
 
 ## Current capabilities
 
+### Board and planning trial
+
+- On **Board**, use a card's **Move** button, then select a status. Cancel closes the choices without changing the item.
+- Open a work item, choose **Edit**, and assign a **Cycle**, **Module**, or **Release**. Choose **Unassigned** to remove a link.
+- Open **Cycles**, **Modules**, or **Releases** to see linked items and calculated completion. Home and Roadmap use the same calculation. Existing records start with no links, so their calculated progress starts at zero.
+- Complete or reopen a linked item, then restart the app to check that its status and links remain saved.
+
+The first load upgrades the snapshot to schema version 2 and keeps the original snapshot at `guildboard:demo:before-planning-v2`. Existing fields are retained for compatibility with the earlier code. Reverting this trial's code does not require clearing app storage. Restoring the backup is a separate action and would discard edits made after migration.
+
 | Area | What you can do |
 | --- | --- |
 | Work | Create, edit and archive projects. Manage quests, priorities, assignments, subtasks, comments, related items and saved filters. |

@@ -3,7 +3,7 @@ import { Share, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../Workspace';
 import { edit, go, openItem } from '../navigation';
-import { dateKey } from '../model';
+import { dateKey, planningLinks, planningScope } from '../model';
 import { ui as s } from '../styles/ui';
 import { colors } from '../styles/theme';
 import Panel from '../components/Panel';
@@ -16,21 +16,31 @@ export function Plan({ title }) {
   const { data } = useWorkspace();
   const kind = title.toLowerCase();
   const singular = kind.slice(0, -1);
+  const linked = Object.values(planningLinks).includes(kind);
   return <>
     <View style={s.between}>
       <Text style={s.title}>{title}</Text>
       <Button onPress={() => edit(kind)}>＋ New {singular}</Button>
     </View>
-    {data[kind].map(row => <Panel key={row.id} title={row.name || row.title}
+    {data[kind].map(row => {
+      const scope = linked ? planningScope(data, kind, row.id) : null;
+      return <Panel key={row.id} title={row.name || row.title}
       subtitle={[row.status, row.project, row.dates || row.date, row.lead || row.owner].filter(Boolean).join(' · ')}
       actionLabel="Edit" onAction={() => edit(kind, { id: row.id })}>
       <View style={s.space}>
-        <Progress value={row.progress} color={row.color} />
-        {!!row.total && <Text style={s.muted}>{row.completed} of {row.total} completed</Text>}
-        {!!row.items && <Text style={s.muted}>{row.items} work items</Text>}
+        <Progress value={scope ? scope.progress : row.progress} color={row.color} />
+        {scope ? <>
+          <Text style={s.muted}>{scope.completed} of {scope.total} linked items completed</Text>
+          {!scope.total && <Text style={s.muted}>Assign this {singular} when editing a work item to start tracking progress.</Text>}
+          {scope.items.map(item => <Tile key={item.id} title={item.title} note={item.id + ' · ' + item.status}
+            onPress={() => openItem(item.id)} />)}
+        </> : <>
+          {!!row.total && <Text style={s.muted}>{row.completed} of {row.total} completed</Text>}
+          {!!row.items && <Text style={s.muted}>{row.items} work items</Text>}
+        </>}
         {!!row.projects && <Text style={s.muted}>{row.projects} projects</Text>}
       </View>
-    </Panel>)}
+    </Panel>; })}
   </>;
 }
 
@@ -57,7 +67,7 @@ export function Roadmap() {
       actionLabel="View all →" onAction={() => go(name)}>
       <View style={s.space}>{data[name.toLowerCase()].map(r =>
         <Tile key={r.id} title={r.title || r.name} note={r.date || r.dates}>
-          <Progress value={r.progress} color={r.color} />
+          <Progress value={name === 'Milestones' ? r.progress : planningScope(data, name.toLowerCase(), r.id).progress} color={r.color} />
         </Tile>)}</View>
     </Panel>)}
   </>;

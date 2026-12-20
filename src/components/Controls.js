@@ -3,9 +3,9 @@ import { colors } from '../styles/theme';
 import { ui as s } from '../styles/ui';
 import NeoBox from './NeoBox';
 
-export function Button({ children, onPress, color = colors.gold, disabled = false }) {
+export function Button({ children, onPress, color = colors.gold, disabled = false, accessibilityLabel = undefined }) {
   return <NeoBox offset={2} borderWidth={2} radius={11} backgroundColor={disabled ? colors.line : color}
-    disabled={disabled} onPress={onPress} contentStyle={s.button}>
+    disabled={disabled} onPress={onPress} accessibilityLabel={accessibilityLabel} contentStyle={s.button}>
     <Text style={s.label}>{children}</Text>
   </NeoBox>;
 }
@@ -19,12 +19,12 @@ export function Field({ label, value, onChange, multiline = false, ...props }) {
 }
 
 // Use strings for simple options and [id, display name] for linked records.
-export function Choices({ label = '', options, value, onChange }) {
+export function Choices({ label = '', options, value, onChange, disabled = false }) {
   return <View style={s.tight}>
     {!!label && <Text style={s.label}>{label}</Text>}
     <View style={s.wrap}>{options.map(option => {
       const [key, name] = Array.isArray(option) ? option : [option, option];
-      return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: value === key }}
+      return <Pressable key={key} disabled={disabled} accessibilityRole="button" accessibilityState={{ selected: value === key, disabled }}
         style={({ pressed }) => [s.chip, key === value && s.selected, pressed && s.pressed]} onPress={() => onChange(key)}>
         <Text style={s.label}>{name}</Text>
       </Pressable>;

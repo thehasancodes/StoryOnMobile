@@ -5,7 +5,7 @@ import { getDocumentAsync } from 'expo-document-picker';
 import { useWorkspace } from '../../Workspace';
 import { edit, openItem } from '../../navigation';
 import { statuses } from '../../data';
-import { transition } from '../../model';
+import { planningLinks, transition } from '../../model';
 import Screen from '../../components/Screen';
 import Panel from '../../components/Panel';
 import { Button, Choices, Field, Tile, Toggle } from '../../components/Controls';
@@ -47,6 +47,9 @@ export default function Item() {
         onAction={() => edit('items', { id })}>
         <View style={s.space}>
           <Text style={s.body}>{item.description || 'No description yet.'}</Text>
+          {Object.entries(planningLinks).map(([field, collection]) => <Text key={field} style={s.muted}>
+            {collection.slice(0, -1)}: {data[collection].find(row => row.id === item[field])?.name || 'Unassigned'}
+          </Text>)}
           <Text style={s.muted}>{item.assignee} · {item.due || 'No deadline'}</Text>
           {!!item.labels.length && <Text style={s.label}>{item.labels.join(' · ')}</Text>}
         </View>
