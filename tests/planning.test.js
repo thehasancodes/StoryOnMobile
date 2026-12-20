@@ -23,7 +23,7 @@ test('migration preserves existing records and backs up the original snapshot on
   original.views.push({ id: 'saved', name: 'My view', rules: [] });
   const { entries, service } = fixture(original);
   const data = await service.loadWorkspace();
-  assert.equal(data.schemaVersion, 2);
+  assert.equal(data.schemaVersion, 3);
   assert.equal(entries.get(backupKey), JSON.stringify(original));
   for (const [name, value] of Object.entries(original)) {
     if (name !== 'items') assert.deepEqual(data[name], value);
@@ -115,7 +115,7 @@ test('fresh workspaces migrate and unsupported versions are not overwritten', as
   const { service, entries } = fixture();
   entries.delete(key);
   const data = await service.loadWorkspace();
-  assert.equal(data.schemaVersion, 2);
+  assert.equal(data.schemaVersion, 3);
   assert.ok(data.items.every(item => item.cycleId === ''));
   assert.equal(entries.has(backupKey), false);
   const future = JSON.stringify({ ...data, schemaVersion: 99 });

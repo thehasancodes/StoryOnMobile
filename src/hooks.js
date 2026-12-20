@@ -1,4 +1,14 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { dateKey } from './model';
+
+export function useToday() {
+  const [today, setToday] = useState(() => dateKey(new Date()));
+  useEffect(() => {
+    const timer = setInterval(() => setToday(dateKey(new Date())), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  return today;
+}
 
 export function useToast() {
   const [state, setState] = useState({ message: '', tick: 0 });

@@ -126,8 +126,13 @@ export function demoWorkspace(today = new Date()) {
   })
   return {
     projects: seedProjects, members: withIds(seedMembers), items, pages: withIds(seedPages),
-    cycles: withIds(seedCycles), modules: withIds(seedModules), releases: withIds(releases),
-    milestones: withIds(milestones), initiatives: withIds(initiatives), roles: withIds(roles),
+    cycles: withIds(seedCycles).map((row, i) => ({ ...row,
+      startDate: ['2026-12-16', '2026-12-30', '2026-12-02'][i], endDate: ['2026-12-27', '2027-01-10', '2026-12-13'][i] })),
+    modules: withIds(seedModules).map((row, i) => ({ ...row,
+      startDate: ['2026-12-10', '2026-12-18', '2026-12-01'][i], endDate: ['2026-12-24', '2027-01-14', '2026-12-22'][i] })),
+    releases: withIds(releases).map((row, i) => ({ ...row, targetDate: ['2026-12-30', '2027-01-14', '2027-02-02'][i] })),
+    milestones: withIds(milestones).map((row, i) => ({ ...row, targetDate: ['2026-12-22', '2026-12-24', '2027-01-14', '2027-02-02'][i] })),
+    initiatives: withIds(initiatives), roles: withIds(roles),
     integrations: withIds(integrations), notifications: withIds(notifications), audit: withIds(audit),
     fields: withIds(fields), recurring: withIds(recurring), automations: withIds(automations),
     desk: withIds([

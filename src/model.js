@@ -1,3 +1,5 @@
+import { datedResources, planningDateError } from './planningDates.js';
+
 // Local dates avoid moving a deadline across midnight when the device changes time zones.
 export function dateKey(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');
@@ -62,6 +64,15 @@ export function planningScope(data, resource, id) {
 
 // Only the demo service allocates local IDs. The API adapter must use server IDs and versions.
 export function applyChange(data, { resource, id, values }, now = Date.now()) {
+  if (datedResources.includes(resource)) {
+    const previous = id ? data[resource].find(row => row.id === id) : undefined;
+    const error = planningDateError(resource, { ...previous, ...values });
+    if (error) throw Error(error);
+    if (resource === 'milestones' && Object.hasOwn(values, 'progress')) {
+      if (values.progress === 100 && previous?.progress !== 100) values = { ...values, completedAt: new Date(now).toISOString() };
+      else if (values.progress < 100) values = { ...values, completedAt: null };
+    }
+  }
   if (resource === 'items') {
     for (const [field, collection] of Object.entries(planningLinks)) {
       if (values[field] && !data[collection].some(row => row.id === values[field])) throw Error('Missing planning record');

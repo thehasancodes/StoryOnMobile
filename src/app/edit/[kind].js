@@ -7,6 +7,7 @@ import { useWorkspace } from '../../Workspace';
 import { statuses } from '../../data';
 import { back } from '../../navigation';
 import { dateKey, planningLinks, transition } from '../../model';
+import { datedResources, planningDateError } from '../../planningDates';
 import { ui as s } from '../../styles/ui';
 import { colors } from '../../styles/theme';
 
@@ -17,10 +18,10 @@ const forms = {
     priority: 'Priority', assignee: 'Assignee', labels: 'Labels, comma separated', estimate: 'Points', due: 'Deadline (YYYY-MM-DD)',
     cycleId: 'Cycle', moduleId: 'Module', releaseId: 'Release' }],
   pages: ['page', { title: 'Page title', category: 'Category', preview: 'Page content · Markdown' }],
-  cycles: ['cycle', { name: 'Cycle name', dates: 'Date range', status: 'Status' }],
-  modules: ['module', { name: 'Module name', project: 'Project', lead: 'Lead', dates: 'Date range' }],
-  releases: ['release', { name: 'Release name', date: 'Target date' }],
-  milestones: ['milestone', { title: 'Milestone', project: 'Project', date: 'Target date', progress: 'Progress (%)' }],
+  cycles: ['cycle', { name: 'Cycle name', startDate: 'Start date (YYYY-MM-DD)', endDate: 'End date (YYYY-MM-DD)', status: 'Status' }],
+  modules: ['module', { name: 'Module name', project: 'Project', lead: 'Lead', startDate: 'Start date (YYYY-MM-DD)', endDate: 'End date (YYYY-MM-DD)' }],
+  releases: ['release', { name: 'Release name', targetDate: 'Target date (YYYY-MM-DD)' }],
+  milestones: ['milestone', { title: 'Milestone', project: 'Project', targetDate: 'Target date (YYYY-MM-DD)', progress: 'Progress (%)' }],
   initiatives: ['initiative', { name: 'Initiative', owner: 'Owner', progress: 'Progress (%)' }],
   roles: ['role', { name: 'Role name', access: 'Access summary' }],
   fields: ['property', { name: 'Property name', type: 'Type', used: 'Applies to' }],
@@ -75,8 +76,10 @@ export default function Editor() {
         const n = Number(values[key] || 0);
         if (!Number.isFinite(n) || n < 0 || (key === 'progress' && n > 100)) return setError('Invalid ' + label);
         values[key] = n;
-      } else if (!values[key] && !['description', 'preview', 'labels', 'due', ...Object.keys(planningLinks)].includes(key)) return setError(label + ' is required.');
+      } else if (!values[key] && !['description', 'preview', 'labels', 'due', 'startDate', 'endDate', 'targetDate', ...Object.keys(planningLinks)].includes(key)) return setError(label + ' is required.');
     }
+    const dateError = planningDateError(kind, values);
+    if (dateError) return setError(dateError);
     if (kind === 'items') {
       if (values.due && (!/^\d{4}-\d{2}-\d{2}$/.test(values.due) ||
         dateKey(new Date(values.due + 'T12:00:00')) !== values.due)) return setError('Enter a real date as YYYY-MM-DD.');
@@ -94,6 +97,10 @@ export default function Editor() {
 
   return <Screen title={(record ? 'Edit ' : 'New ') + name}>
     {Object.values(planningLinks).includes(kind) && <Text style={s.muted}>Progress is calculated from linked work items.</Text>}
+    {datedResources.includes(kind) && <>
+      <Text style={s.muted}>Leave dates empty to keep this record unscheduled.</Text>
+      {!!(record?.dates || record?.date) && <Text style={s.muted}>Previous date text: {record.dates || record.date}</Text>}
+    </>}
     {Object.entries(fields).map(([key, label]) => {
       const change = v => setForm(current => ({ ...current, [key]: v }));
       return options[key] ? <Choices key={key} label={label} options={options[key]} value={form[key]} onChange={change} /> :

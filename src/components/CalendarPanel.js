@@ -2,6 +2,8 @@ import { CalendarPanel as styles } from '../styles/dashboard';
 import React, { useState, useMemo } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { dateKey } from '../model';
+import { useToday } from '../hooks';
+import { eventsOnDay, validDate } from '../planningDates';
 import NeoBox from './NeoBox';
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
@@ -18,11 +20,12 @@ function ArrowButton({ label, onPress, children }) {
   );
 }
 
-export default function CalendarPanel({ items = [], initialDay = "", onSelect = undefined }) {
-  const today = useMemo(() => new Date(), []);
+export default function CalendarPanel({ items = [], events = [], initialDay = "", onSelect = undefined }) {
+  const todayKey = useToday();
+  const today = useMemo(() => new Date(todayKey + 'T12:00:00'), [todayKey]);
   const [selected, setSelected] = useState(() => {
     const date = new Date(initialDay + "T12:00:00");
-    return isNaN(date.getTime()) ? today : date;
+    return !validDate(initialDay) ? today : date;
   });
   const [shown, setShown] = useState(selected);
 
@@ -62,11 +65,12 @@ export default function CalendarPanel({ items = [], initialDay = "", onSelect = 
           if (!date) return <View key={i} style={styles.cell} />;
           const isToday = sameDay(date, today);
           const isSel = sameDay(date, selected);
+          const hasEvents = deadlines.has(dateKey(date)) || eventsOnDay(events, dateKey(date)).length > 0;
           return (
             <View key={i} style={styles.cell}>
               <Pressable
                 accessibilityRole="button" onPress={() => { setSelected(date); onSelect?.(dateKey(date)); }}
-                accessibilityLabel={`${monthName} ${date.getDate()}, ${y}`}
+                accessibilityLabel={`${monthName} ${date.getDate()}, ${y}${hasEvents ? ', has scheduled work' : ''}`}
                 accessibilityState={{ selected: isSel }}
                 style={[
                   styles.day,
@@ -77,7 +81,7 @@ export default function CalendarPanel({ items = [], initialDay = "", onSelect = 
                 <Text style={[styles.dayText, isToday && styles.todayText]}>
                   {date.getDate()}
                 </Text>
-                {deadlines.has(dateKey(date)) && <View style={styles.marker} />}
+                {hasEvents && <View style={styles.marker} />}
               </Pressable>
             </View>
           );

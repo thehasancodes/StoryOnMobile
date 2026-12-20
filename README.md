@@ -23,6 +23,18 @@ Scan the QR code with an SDK-compatible Expo Go client or open the project in a 
 
 ## Current capabilities
 
+### Planning dates and timeline trial
+
+- Edit **Cycles** or **Modules** to enter start/end dates as `YYYY-MM-DD`. Enter both or leave both blank. Releases and milestones have one target date.
+- **Cycles** and Home show days until start, days remaining, ends today, or ended. Completed cycles keep their completed state.
+- **Roadmap** shows modules, milestones and releases on one scrollable date axis. **Releases → Timeline** shows release dates. Undated records remain listed for editing.
+- **Calendar** marks work-item deadlines, every day of cycle ranges, milestone targets and releases. Select a date to open its items or edit its planning records.
+- **Milestones → Completed** lists completed records, newest known completion first. Completing a milestone at 100% records the time; lowering progress returns it to Active. Older completed records show that their completion date was not recorded.
+
+Schema version 3 retains previous `dates`/`date` text and backs up the pre-upgrade snapshot at `guildboard:demo:before-dates-v3`. Only unambiguous dates containing a year are converted automatically. Existing yearless ranges need confirmation in the editor; they stay visible without appearing at guessed positions on the timeline. Fresh demo workspaces include explicitly dated sample records.
+
+When reverting the dates trial, retain a reader that accepts schema version 3 or migrate the version marker back to 2 while keeping record fields. Restoring the full backup instead would discard subsequent edits.
+
 ### Board and planning trial
 
 - On **Board**, use a card's **Move** button, then select a status. Cancel closes the choices without changing the item.
@@ -30,7 +42,7 @@ Scan the QR code with an SDK-compatible Expo Go client or open the project in a 
 - Open **Cycles**, **Modules**, or **Releases** to see linked items and calculated completion. Home and Roadmap use the same calculation. Existing records start with no links, so their calculated progress starts at zero.
 - Complete or reopen a linked item, then restart the app to check that its status and links remain saved.
 
-The first load upgrades the snapshot to schema version 2 and keeps the original snapshot at `guildboard:demo:before-planning-v2`. Existing fields are retained for compatibility with the earlier code. Reverting this trial's code does not require clearing app storage. Restoring the backup is a separate action and would discard edits made after migration.
+The original board trial introduced schema version 2 and a snapshot backup at `guildboard:demo:before-planning-v2`. Upgrading from version 1 still keeps that backup before migrating to the current schema. Existing fields are retained. Restoring a backup is a separate action and would discard edits made after migration.
 
 | Area | What you can do |
 | --- | --- |
