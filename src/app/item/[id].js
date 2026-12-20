@@ -56,19 +56,21 @@ export default function Item() {
       </Panel>
       <Panel title="Attachments" subtitle="Demo saves file names only. Files stay on your device."
         actionLabel="＋ Browse" onAction={attach}>
-        {files.map(name => <Text key={name} style={s.body}>{name}</Text>)}
+        {files.map(name => <View key={name} style={s.between}><Text style={s.body}>{name}</Text>
+          <Button onPress={() => update({ files: files.filter(file => file !== name) })}>Remove attachment</Button></View>)}
       </Panel>
       <Text style={s.heading}>Subtasks · {subtasks.filter(t => t.done).length}/{subtasks.length}</Text>
-      {subtasks.map((t, i) => <Toggle key={i} label={t.title} value={t.done}
-        onChange={done => update({ subtasks: subtasks.map((row, n) => i === n ? { ...row, done } : row) })} />)}
+      {subtasks.map((t, i) => <View key={i} style={s.space}><Toggle label={t.title} value={t.done}
+        onChange={done => update({ subtasks: subtasks.map((row, n) => i === n ? { ...row, done } : row) })} />
+        <Button onPress={() => update({ subtasks: subtasks.filter((_, n) => n !== i) })}>Delete subtask</Button></View>)}
     </>}
     {discussion && <>
       {!comments.length && <Text style={s.muted}>No comments yet. Start the conversation.</Text>}
       {comments.map((c, i) => <Tile key={i} title={'You · ' + c.at} note={c.text} />)}
     </>}
     {tab === 'Relations' ? <>
-      {relations.map(key => <Tile key={key} title={data.items.find(i => i.id === key)?.title} note={'Related · ' + key}
-        onPress={() => openItem(key)} />)}
+      {relations.map(key => <View key={key} style={s.space}><Tile title={data.items.find(i => i.id === key)?.title} note={'Related · ' + key}
+        onPress={() => openItem(key)} /><Button onPress={() => update({ relations: relations.filter(value => value !== key) })}>Unlink item</Button></View>)}
       <Choices label="Link another work item" options={data.items.filter(i => i.id !== id && !relations.includes(i.id)).map(i => [i.id, i.id + ' · ' + i.title])}
         value={null} onChange={key => update({ relations: [...relations, key] })} />
     </> : <>

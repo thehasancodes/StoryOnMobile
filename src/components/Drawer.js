@@ -17,21 +17,26 @@ function NavItem({ label, active, onPress }) {
   );
 }
 
-export default function Drawer({ open, onClose, active, name, onNavigate }) {
+export default function Drawer({ open, onClose, active, name, onNavigate, onClosed = undefined }) {
   const { width } = useWindowDimensions();
   const drawerW = Math.min(290, Math.min(width, 480) * 0.86);
   const [x] = useState(() => new Animated.Value(-drawerW - 10));
   const [fade] = useState(() => new Animated.Value(0));
+  const [visible, setVisible] = useState(open);
+  if (open && !visible) setVisible(true);
 
   useEffect(() => {
-    Animated.parallel([
+    const animation = Animated.parallel([
       Animated.timing(x, { toValue: open ? 0 : -drawerW - 10, duration: 200, useNativeDriver: true }),
       Animated.timing(fade, { toValue: open ? 1 : 0, duration: 200, useNativeDriver: true }),
-    ]).start();
-  }, [open, drawerW, x, fade]);
+    ]);
+    animation.start(({ finished }) => { if (finished && !open) { setVisible(false); onClosed?.(); } });
+    return () => animation.stop();
+  }, [open, drawerW, x, fade, onClosed]);
 
+  if (!visible) return null;
   return (
-    <Modal transparent onRequestClose={onClose}>
+    <Modal transparent visible={visible} onRequestClose={onClose}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.overlay, { opacity: fade }]}>
         <Pressable style={styles.flex} onPress={onClose} accessibilityLabel="Close navigation" />
       </Animated.View>

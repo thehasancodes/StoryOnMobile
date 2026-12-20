@@ -107,7 +107,7 @@ test('v2 migration backs up the exact snapshot, retains links and retries failed
   assert.equal(entries.get(backup), raw);
   fail = false;
   const migrated = await service.loadWorkspace();
-  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.schemaVersion, 4);
   assert.equal(migrated.items[0].cycleId, 'old');
   assert.equal(migrated.cycles[0].dates, original.cycles[0].dates);
   assert.equal(migrated.cycles[0].startDate, '');

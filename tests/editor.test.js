@@ -21,6 +21,7 @@ test('item editing preserves conversations and converts labels and status as bef
   const data = demoWorkspace();
   const record = data.items[0];
   const form = initialEditorValues('items', record, {}, data.projects);
+  form.customValues = { '1': 'High', '3': 'Staging' };
   form.labels = ' frontend, urgent, , review ';
   form.status = 'Done';
   form.estimate = '8';
@@ -39,6 +40,7 @@ test('editor retains validation messages, numeric bounds and optional planning l
   const data = demoWorkspace();
   const record = data.items[0];
   const form = initialEditorValues('items', record, {}, data.projects);
+  form.customValues = { '1': 'High', '3': 'Staging' };
   const validate = patch => prepareEditorValues('items', { ...form, ...patch }, record, data);
   assert.equal(validate({ title: ' ' }).error, 'Title is required.');
   assert.equal(validate({ estimate: '-1' }).error, 'Invalid Points');

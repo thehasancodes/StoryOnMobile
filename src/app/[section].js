@@ -6,6 +6,7 @@ import { Board, Projects, SavedViews, WorkList } from '../screens/Work';
 import { Analytics, Calendar, Pages, Plan, Roadmap, TimeTracking } from '../screens/Planning';
 import { Audit, Connection, Desk, Integrations, Notifications, Rules, Transfers, Workflows } from '../screens/Operations';
 import { Account, Admin, Onboarding, Settings, States } from '../screens/Settings';
+import AILab from '../screens/AILab';
 
 // Each drawer destination has its own URL and stack entry. Related screens share a renderer.
 const screens = {
@@ -14,7 +15,7 @@ const screens = {
   Team, Notifications, Integrations, 'Integration settings': Connection, 'Imports & exports': Transfers,
   Workflows, Automations: Rules, 'Saved views': SavedViews, 'Audit log': Audit, Onboarding, Account,
   Workspace: Settings, 'Roles & permissions': Rules, 'Custom fields': Rules, 'Recurring work': Rules,
-  Publishing: Pages, Desk, 'Admin settings': Admin, 'UI states': States, Settings,
+  Publishing: Pages, 'AI lab': AILab, Desk, 'Admin settings': Admin, 'UI states': States, Settings,
 };
 
 export default function Section() {

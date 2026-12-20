@@ -57,6 +57,15 @@ export function Admin() {
     <Choices value={tab} onChange={select} options={['Security', 'Billing', 'Data retention', 'Domains']} />
     <Text style={s.muted}>Demo settings only. No security, billing or retention policies are enforced.</Text>
     {tab === 'Security' && <>
+      <Panel title="Security recommendations" subtitle="Configuration review, not a verified security score">
+        <View style={s.space}>
+          <Text style={s.body}>Review workspace roles and guest access.</Text>
+          <Text style={s.body}>{settings.sso ? 'SSO enforcement is configured locally; connect an identity provider to enforce it.' : 'Configure an identity provider and SSO before team rollout.'}</Text>
+          <Text style={s.body}>Review session timeout and verified domains before enabling shared access.</Text>
+          <Button onPress={() => go('Roles & permissions')}>Review access roles</Button>
+          <Button onPress={() => select('Domains')}>Review domains</Button>
+        </View>
+      </Panel>
       <Toggle label="Enforce SSO" value={settings.sso} onChange={sso => set({ sso })} />
       <Choices label="Session timeout" value={settings.timeout || '30 days'} options={['30 days', '7 days', '1 day']}
         onChange={timeout => set({ timeout })} />
@@ -80,6 +89,7 @@ export function Admin() {
 }
 
 export function Account() {
+  const { notify } = useWorkspace();
   const [mode, select] = useState('Sign in');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -98,6 +108,7 @@ export function Account() {
       {!reset && <Field label="Demo password" value={password} secureTextEntry onChange={setPassword} autoComplete="off" />}
       <Button disabled={!email.includes('@') || (!reset && !password) || (signup && !name.trim())}
         onPress={() => { setPassword(''); setSent(true); }}>Preview · {mode}</Button>
+      {!reset && <Button color={colors.cream} onPress={() => notify('Google sign-in preview. OAuth is not connected; no account was signed in.')}>Continue with Google (preview)</Button>}
     </>}
     <Button color={colors.cream} onPress={() => go('Onboarding')}>Workspace setup →</Button>
   </>;

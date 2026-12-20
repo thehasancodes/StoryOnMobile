@@ -3,7 +3,10 @@ import { Share, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../Workspace';
 import { useToday } from '../hooks';
-import { edit, go, openItem } from '../navigation';
+import { edit, go, openItem, openPage } from '../navigation';
+import { setStringAsync } from 'expo-clipboard';
+import { publicPageUrl } from '../publishing';
+import Markdown from '../components/Markdown';
 import { dateKey, planningScope } from '../model';
 import { eventsOnDay, planningDateLabel, planningEvents, validDate } from '../planningDates';
 import { ui as s } from '../styles/ui';
@@ -15,6 +18,7 @@ import PlanningRecord from '../components/PlanningRecord';
 import StatsRow from '../components/StatsRow';
 import TaskRow from '../components/TaskRow';
 import { Button, Choices, Field, Progress, Tile, Toggle } from '../components/Controls';
+import { ReportTrends, WeeklyEffort } from './Reports';
 
 const releaseResources = ['releases'];
 const roadmapResources = ['modules', 'milestones', 'releases'];
@@ -48,8 +52,12 @@ export function Plan({ title }) {
 }
 
 export function Calendar() {
-  const { data, summary } = useWorkspace();
   const { day } = useLocalSearchParams();
+  return <CalendarContent key={String(day || '')} day={day} />;
+}
+
+function CalendarContent({ day }) {
+  const { data, summary } = useWorkspace();
   const [selected, select] = useState(validDate(String(day)) ? String(day) : dateKey(new Date()));
   const tasks = summary.tasks.filter(t => t.due === selected);
   const events = planningEvents(data);
@@ -84,7 +92,7 @@ export function Roadmap() {
 }
 
 export function Pages({ publishing = false }) {
-  const { data, save } = useWorkspace();
+  const { data, save, notify } = useWorkspace();
   return <>
     <View style={s.between}>
       <Text style={s.title}>{publishing ? 'Publishing' : 'Pages & wiki'}</Text>
@@ -93,8 +101,18 @@ export function Pages({ publishing = false }) {
     {publishing && <Text style={s.muted}>Local preview only. Pages stay on this device.</Text>}
     {data.pages.map(p => <Panel key={p.id} title={p.icon + ' ' + p.title} subtitle={[p.category, p.author, p.updated].join(' · ')}
       actionLabel="Edit" onAction={() => edit('pages', { id: p.id })}>
-      <Text style={s.body} numberOfLines={publishing ? undefined : 4}>{p.preview}</Text>
-      {publishing && <Toggle label="Published" value={p.published} onChange={published => save('pages', { published }, p.id)} />}
+      <Markdown text={p.preview || ''} />
+      <Button onPress={() => openPage(p.id)}>Reader preview</Button>
+      {publishing && <View style={s.space}>
+        <Toggle label="Published (local preview)" value={p.published} onChange={published => save('pages', { published }, p.id)} />
+        <Toggle label="Show navigation" value={p.showNavigation !== false} onChange={showNavigation => save('pages', { showNavigation }, p.id)} />
+        <Toggle label="Allow comments" value={p.allowComments} onChange={allowComments => save('pages', { allowComments }, p.id)} />
+        <Text selectable style={s.muted}>Preview public URL (not live): {publicPageUrl(data, p)}</Text>
+        <Button onPress={async () => {
+          try { await setStringAsync(publicPageUrl(data, p)); notify('Preview URL copied. It is not live.'); }
+          catch { notify('Could not copy the URL.'); }
+        }}>Copy preview link</Button>
+      </View>}
     </Panel>)}
   </>;
 }
@@ -102,6 +120,7 @@ export function Pages({ publishing = false }) {
 export function Analytics() {
   const { summary } = useWorkspace();
   return <>
+    <ReportTrends />
     <StatsRow remaining={summary.remaining} completed={summary.completed} />
     <Panel title="Campaign progress">
       <View style={s.space}>{summary.campaigns.map(p => <Tile key={p.id} title={p.name} note={p.completed}>
@@ -144,6 +163,7 @@ export function TimeTracking() {
       <Button color={colors.cream} disabled={!item || !/^[1-9]\d{0,4}$/.test(minutes)} onPress={() => log(false)}>Log time</Button>
     </>}
     <Text style={s.heading}>Worklog</Text>
+    <WeeklyEffort />
     {!logs.length && <Text style={s.muted}>No time logged yet.</Text>}
     {logs.map(row => <Tile key={row.id} title={row.item + ' · ' + duration(row.seconds)} note={row.date} onPress={() => openItem(row.item)} />)}
   </>;

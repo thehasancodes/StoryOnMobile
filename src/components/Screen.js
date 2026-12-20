@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Header from './Header';
@@ -7,10 +7,16 @@ import { ui as s } from '../styles/ui';
 import { useWorkspace } from '../Workspace';
 import { edit, go } from '../navigation';
 
-// Each stack screen owns its scroll position. Only mount the long menu while open.
+// Keep the drawer mounted until its closing animation finishes.
 export default function Screen({ title, children, scrollRef = undefined, onMembers = undefined, scroll = true }) {
   const { data } = useWorkspace();
   const [menu, setMenu] = useState(false);
+  const pendingNavigation = useRef(null);
+  const finishNavigation = useCallback(() => {
+    const target = pendingNavigation.current;
+    pendingNavigation.current = null;
+    if (target) go(target);
+  }, []);
   return <SafeAreaView edges={['bottom', 'left', 'right']} style={s.shell}>
     <Header title={title} onMenu={() => setMenu(true)} onNotifications={() => go('Notifications')}
       onProfile={() => go('Account')} onMembers={onMembers || (() => go('Team'))}
@@ -21,7 +27,7 @@ export default function Screen({ title, children, scrollRef = undefined, onMembe
         {children}
       </ScrollView> : <View style={s.flex}>{children}</View>}
     </KeyboardAvoidingView>
-    {menu && <Drawer open={menu} active={title} name={data.settings.name} onClose={() => setMenu(false)}
-      onNavigate={name => { setMenu(false); if (name !== title) go(name); }} />}
+    <Drawer open={menu} active={title} name={data.settings.name} onClose={() => setMenu(false)} onClosed={finishNavigation}
+      onNavigate={name => { pendingNavigation.current = name !== title ? name : null; setMenu(false); }} />
   </SafeAreaView>;
 }

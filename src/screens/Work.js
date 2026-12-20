@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { FlatList, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../Workspace';
-import { edit, go, openItem, sections } from '../navigation';
+import { back, edit, go, openItem, openPage, sections } from '../navigation';
+import { groupedWork, searchCommands } from '../workFeatures';
 import { matches, transition } from '../model';
 import { statuses } from '../data';
 import { ui as s } from '../styles/ui';
@@ -36,11 +37,16 @@ export function Projects() {
 }
 
 export function WorkList({ search = false }) {
-  const { data, summary } = useWorkspace();
   const params = useLocalSearchParams();
+  return <WorkListContent key={JSON.stringify([params.project || '', params.view || ''])} params={params} search={search} />;
+}
+
+function WorkListContent({ params, search }) {
+  const { data, summary } = useWorkspace();
   const [query, setQuery] = useState('');
   const [project, setProject] = useState(params.project || '');
   const [filter, setFilter] = useState('All');
+  const [group, setGroup] = useState('None');
   const view = data.views.find(v => v.id === params.view);
   const term = query.trim().toLowerCase();
   const results = useMemo(() => summary.tasks.filter(t =>
@@ -50,15 +56,26 @@ export function WorkList({ search = false }) {
     [t.id, t.title, t.description, t.assignee, t.meta, ...t.labels].join(' ').toLowerCase().includes(term)
   ), [summary, project, filter, term, view, data.projects]);
 
-  const shortcuts = search ? sections.filter(name => name.toLowerCase().includes(term)).slice(0, 6) : [];
-  return <FlatList data={results} keyExtractor={t => t.id} keyboardShouldPersistTaps="handled"
+  const commands = search ? searchCommands(data, sections, query) : [];
+  function run(command) {
+    if (command.action === 'create') edit(command.target);
+    else if (command.action === 'project') go('Work items', { project: command.target });
+    else if (command.action === 'page') openPage(command.target);
+    else go(command.target);
+  }
+  return <FlatList data={groupedWork(results, search ? 'None' : group, data.projects)} keyExtractor={row => row.id} keyboardShouldPersistTaps="handled"
     contentContainerStyle={s.content} ListHeaderComponent={<View style={s.space}>
-      <Field label={view?.name || (search ? 'Find a screen or work item' : 'Search work items')}
-        placeholder="Title, ID, label or owner" value={query} onChange={setQuery} autoFocus={search} />
-      {search ? <View style={s.wrap}>{shortcuts.map(name =>
-        <Button key={name} color={colors.cream} onPress={() => go(name)}>{name}</Button>)}</View> : <>
+      <Field label={view?.name || (search ? 'Command palette' : 'Search work items')}
+        placeholder="Search items, pages, projects or commands" value={query} onChange={setQuery} autoFocus={search}
+        onSubmitEditing={() => { if (search && commands[0]) run(commands[0]); else if (search && results[0]) openItem(results[0].id); }}
+        onKeyPress={event => { if (search && event.nativeEvent.key === 'Escape') back(); }} />
+      {search ? <View style={s.space}>
+        <Text style={s.muted}>Type to narrow commands and work items. Enter runs the first command; Escape closes search.</Text>
+        {(term ? commands : commands.slice(0, 8)).map(command => <Button key={command.id} color={colors.cream} onPress={() => run(command)}>{command.label}</Button>)}
+      </View> : <>
         <Choices options={['All', 'Mine', 'Urgent', 'Open']} value={filter} onChange={setFilter} />
         <Choices options={[['', 'All projects'], ...data.projects.map(p => [p.id, p.name])]} value={project} onChange={setProject} />
+        <Choices label="Group by" options={['None', 'Status', 'Priority', 'Assignee', 'Project']} value={group} onChange={setGroup} />
       </>}
       <View style={s.between}>
         <Text style={s.heading}>{results.length} work items</Text>
@@ -66,7 +83,8 @@ export function WorkList({ search = false }) {
       </View>
     </View>}
     ListEmptyComponent={<Text style={s.muted}>No work items match these filters.</Text>}
-    renderItem={({ item }) => <TaskRow task={item} compact={data.settings.compact} onOpen={() => openItem(item.id)} />} />;
+    renderItem={({ item }) => <View style={s.space}>{!!item.heading && <Text style={s.heading}>{item.heading}</Text>}
+      <TaskRow task={item.task} compact={data.settings.compact} onOpen={() => openItem(item.task.id)} /></View>} />;
 }
 
 function BoardCard({ item }) {
@@ -111,7 +129,7 @@ export function Board() {
 const ruleFields = [['priority', 'Priority'], ['status', 'Status'], ['assignee', 'Assignee'],
   ['project', 'Project'], ['labels', 'Label'], ['due', 'Due date']];
 export function SavedViews() {
-  const { data, save } = useWorkspace();
+  const { data, save, remove } = useWorkspace();
   const [name, setName] = useState('High priority work');
   const [rules, setRules] = useState([{ field: 'priority', operator: 'is', value: 'High' },
     { field: 'status', operator: 'is not', value: 'Done' }]);
@@ -141,6 +159,9 @@ export function SavedViews() {
       <View style={s.wrap}>
         <Button onPress={() => go('Work items', { view: v.id })}>Open</Button>
         <Button color={colors.cream} onPress={() => { setName(v.name); setRules(v.rules); setId(v.id); }}>Edit filters</Button>
+        <Button color={colors.cream} onPress={async () => {
+          if (await remove('views', v.id) && id === v.id) { setId(null); setName(''); setRules([]); }
+        }}>Delete view</Button>
       </View>
     </Tile>)}
   </>;

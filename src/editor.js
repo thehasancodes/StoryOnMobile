@@ -1,6 +1,7 @@
 import { statuses } from './data.js';
 import { dateKey, planningLinks, transition } from './model.js';
 import { planningDateError } from './planningDates.js';
+import { validateCustomValues } from './workFeatures.js';
 
 // New and edit share input definitions. Only fields listed here can be edited.
 export const forms = {
@@ -13,9 +14,9 @@ export const forms = {
   modules: ['module', { name: 'Module name', project: 'Project', lead: 'Lead', startDate: 'Start date (YYYY-MM-DD)', endDate: 'End date (YYYY-MM-DD)' }],
   releases: ['release', { name: 'Release name', targetDate: 'Target date (YYYY-MM-DD)' }],
   milestones: ['milestone', { title: 'Milestone', project: 'Project', targetDate: 'Target date (YYYY-MM-DD)', progress: 'Progress (%)' }],
-  initiatives: ['initiative', { name: 'Initiative', owner: 'Owner', progress: 'Progress (%)' }],
+  initiatives: ['initiative', { name: 'Initiative', owner: 'Owner' }],
   roles: ['role', { name: 'Role name', access: 'Access summary' }],
-  fields: ['property', { name: 'Property name', type: 'Type', used: 'Applies to' }],
+  fields: ['property', { name: 'Property name', type: 'Type', used: 'Applies to', options: 'Dropdown options, comma separated' }],
   recurring: ['recurring item', { title: 'Title', cadence: 'Schedule', project: 'Project', next: 'Next date' }],
   automations: ['rule', { name: 'Rule name', when: 'When', then: 'Action' }],
   desk: ['request', { title: 'Subject', requester: 'Requester', priority: 'Priority', status: 'Queue' }],
@@ -53,7 +54,7 @@ export function initialEditorValues(kind, record, params, projects) {
 
 const numericFields = new Set(['estimate', 'progress']);
 const optionalFields = new Set([
-  'description', 'preview', 'labels', 'due', 'startDate', 'endDate', 'targetDate', ...Object.keys(planningLinks),
+  'description', 'preview', 'labels', 'due', 'startDate', 'endDate', 'targetDate', 'options', ...Object.keys(planningLinks),
 ]);
 const invalid = error => ({ error, values: null });
 
@@ -74,10 +75,17 @@ export function prepareEditorValues(kind, form, record, data) {
   const dateError = planningDateError(kind, values);
   if (dateError) return invalid(dateError);
   if (kind === 'items') {
+    const customError = validateCustomValues(data.fields, form.type, form.customValues || {}, data);
+    if (customError) return invalid(customError);
+    values.customValues = form.customValues || {};
     if (values.due && (!/^\d{4}-\d{2}-\d{2}$/.test(values.due) ||
       dateKey(new Date(values.due + 'T12:00:00')) !== values.due)) return invalid('Enter a real date as YYYY-MM-DD.');
     values.labels = (values.labels || '').split(',').map(v => v.trim()).filter(Boolean);
     if (record && record.status !== values.status) Object.assign(values, transition(record, values.status));
+  }
+  if (kind === 'initiatives') {
+    values.projectIds = [...new Set(form.projectIds || [])];
+    if (values.projectIds.some(id => !data.projects.some(project => project.id === id))) return invalid('Choose existing projects.');
   }
   if (kind === 'projects') {
     values.key = values.key.toUpperCase();

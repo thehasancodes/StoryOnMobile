@@ -21,6 +21,10 @@ function ArrowButton({ label, onPress, children }) {
 }
 
 export default function CalendarPanel({ items = [], events = [], initialDay = "", onSelect = undefined }) {
+  return <CalendarContent key={initialDay} items={items} events={events} initialDay={initialDay} onSelect={onSelect} />;
+}
+
+function CalendarContent({ items, events, initialDay, onSelect }) {
   const todayKey = useToday();
   const today = useMemo(() => new Date(todayKey + 'T12:00:00'), [todayKey]);
   const [selected, setSelected] = useState(() => {

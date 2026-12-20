@@ -23,6 +23,16 @@ Scan the QR code with an SDK-compatible Expo Go client or open the project in a 
 
 ## Current capabilities
 
+### Frontend parity additions
+
+All 35 navigation destinations are available, including AI lab. The remaining frontend checklist now includes route resync, safe local saves, unlink/delete controls, timestamp-based analytics, weekly worklogs, unified search/navigation/creation, work grouping, Markdown pages, custom values and initiative project rollups.
+
+Imports provide sample mapping validation and review totals. Exports create JSON, CSV or Excel-compatible SpreadsheetML (`.xml`) files with local transfer history. Audit filters support dates and categories. Publishing and Desk include local previews and settings; Google sign-in and AI execution remain explicitly marked previews.
+
+Schema version 4 adds independent item-event and transfer collections and records when history tracking began. It preserves existing records and backs up older snapshots at `guildboard:demo:before-parity-v4`. Unknown historical timestamps remain unknown. The older migration notes below describe the earlier upgrades, not the current schema.
+
+See the [frontend review and device checklist](docs/FRONTEND_PARITY_REVIEW.md). Existing native development builds need rebuilding after the new Expo clipboard, file-system and sharing modules are installed.
+
 ### Planning dates and timeline trial
 
 - Edit **Cycles** or **Modules** to enter start/end dates as `YYYY-MM-DD`. Enter both or leave both blank. Releases and milestones have one target date.
@@ -72,6 +82,8 @@ The original board trial introduced schema version 2 and a snapshot backup at `g
 The app uses native `StyleSheet` rules in `src/styles/`. Search there for the component name. The standalone `mobile.html` is an older design reference outside the app bundle.
 
 ## Connecting a backend
+
+The [backend contract](docs/BACKEND_CONTRACT.md) documents the executable endpoint catalogue, proposed extensions, authentication boundary, revision/conflict handling and server responsibilities. `src/services/backend.js` supplies the client and an optional workspace-service adapter; `WorkspaceProvider` accepts that service through injection. Local storage remains the default. No server endpoints have been deployed.
 
 The current storage key is `guildboard:demo:v1`. Seed changes affect new workspaces. Migrate existing snapshots when changing the data shape.
 
