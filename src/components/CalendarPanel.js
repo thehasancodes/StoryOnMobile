@@ -1,7 +1,8 @@
+import { CalendarPanel as styles } from '../styles/dashboard';
 import React, { useState, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable } from 'react-native';
+import { dateKey } from '../model';
 import NeoBox from './NeoBox';
-import { colors, fonts } from '../theme';
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
@@ -11,17 +12,21 @@ const sameDay = (a, b) =>
 function ArrowButton({ label, onPress, children }) {
   return (
     <NeoBox offset={2} radius={9} borderWidth={2} onPress={onPress} accessibilityLabel={label}
-      contentStyle={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: 22, lineHeight: 24, color: colors.ink }}>{children}</Text>
+      contentStyle={styles.arrow}>
+      <Text style={styles.arrowText}>{children}</Text>
     </NeoBox>
   );
 }
 
-export default function CalendarPanel() {
+export default function CalendarPanel({ items = [], initialDay = "", onSelect = undefined }) {
   const today = useMemo(() => new Date(), []);
-  const [shown, setShown] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
-  const [selected, setSelected] = useState(today);
+  const [selected, setSelected] = useState(() => {
+    const date = new Date(initialDay + "T12:00:00");
+    return isNaN(date.getTime()) ? today : date;
+  });
+  const [shown, setShown] = useState(selected);
 
+  const deadlines = useMemo(() => new Set(items.map(i => i.due)), [items]);
   const y = shown.getFullYear();
   const m = shown.getMonth();
   const offset = (new Date(y, m, 1).getDay() + 6) % 7; // Monday-first
@@ -36,13 +41,14 @@ export default function CalendarPanel() {
   const shift = (n) => setShown(new Date(y, m + n, 1));
 
   return (
-    <NeoBox contentStyle={{ padding: 13 }}>
+    <NeoBox contentStyle={styles.container}>
       <View style={styles.heading}>
         <View>
           <Text style={styles.month}>{monthName}</Text>
           <Text style={styles.month}>{y}</Text>
         </View>
-        <View style={{ flexDirection: 'row', gap: 7 }}>
+        <View style={styles.controls}>
+          <ArrowButton label="Today" onPress={() => { setShown(today); setSelected(today); onSelect?.(dateKey(today)); }}>◎</ArrowButton>
           <ArrowButton label="Previous month" onPress={() => shift(-1)}>‹</ArrowButton>
           <ArrowButton label="Next month" onPress={() => shift(1)}>›</ArrowButton>
         </View>
@@ -59,7 +65,7 @@ export default function CalendarPanel() {
           return (
             <View key={i} style={styles.cell}>
               <Pressable
-                onPress={() => setSelected(date)}
+                accessibilityRole="button" onPress={() => { setSelected(date); onSelect?.(dateKey(date)); }}
                 accessibilityLabel={`${monthName} ${date.getDate()}, ${y}`}
                 accessibilityState={{ selected: isSel }}
                 style={[
@@ -68,9 +74,10 @@ export default function CalendarPanel() {
                   !isToday && isSel && styles.selected,
                 ]}
               >
-                <Text style={[styles.dayText, isToday && { color: '#fff', fontFamily: fonts.bold }]}>
+                <Text style={[styles.dayText, isToday && styles.todayText]}>
                   {date.getDate()}
                 </Text>
+                {deadlines.has(dateKey(date)) && <View style={styles.marker} />}
               </Pressable>
             </View>
           );
@@ -79,15 +86,3 @@ export default function CalendarPanel() {
     </NeoBox>
   );
 }
-
-const styles = StyleSheet.create({
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 },
-  month: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 22, color: colors.ink },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, padding: 1.5, alignItems: 'center' },
-  dow: { fontFamily: fonts.bold, fontSize: 10, color: '#817888', paddingTop: 2, paddingBottom: 4 },
-  day: { width: '100%', height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1.5, borderColor: 'transparent' },
-  dayText: { fontFamily: fonts.semi, fontSize: 13, color: '#332b3b' },
-  today: { backgroundColor: '#292132', borderColor: '#292132' },
-  selected: { borderColor: '#bb8cf5', borderWidth: 2 },
-});

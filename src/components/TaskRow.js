@@ -1,19 +1,21 @@
+import { TaskRow as styles } from '../styles/dashboard';
 import React from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { colors, fonts } from '../theme';
+import { View, Text, Pressable } from 'react-native';
 
-const priorityBg = { high: '#ffd7da', medium: '#fff0be', low: '#d7f8ed' };
+import { priorityBg } from '../styles/theme';
 
-export default function TaskRow({ task, onToggle }) {
+export default function TaskRow({ task, onToggle = undefined, onOpen = undefined, compact = false }) {
   return (
-    <Pressable onPress={onToggle} accessibilityRole="checkbox" accessibilityState={{ checked: task.done }}
-      style={styles.row}>
-      <View style={[styles.box, task.done && { backgroundColor: colors.mint }]}>
-        {task.done && <Text style={styles.check}>✓</Text>}
-      </View>
-      <View style={{ flex: 1 }}>
+    <Pressable onPress={onOpen || onToggle} accessibilityRole={onOpen ? "button" : "checkbox"}
+      accessibilityState={onOpen ? undefined : { checked: task.done }} style={[styles.row, compact && styles.compact]}>
+      {onOpen ? <Text style={styles.type}>{task.type === "Bug" ? "🐞" : task.type === "Story" ? "✦" : "◆"}</Text> :
+        <View style={[styles.box, task.done && styles.checked]}>
+          {task.done && <Text style={styles.check}>✓</Text>}
+        </View>}
+      <View style={styles.flex}>
         <Text style={[styles.title, task.done && styles.done]}>{task.title}</Text>
-        <Text style={styles.meta}>{task.meta}</Text>
+        <Text style={styles.meta}>{onOpen ? [task.id, task.status, task.assignee].join(" · ") : task.meta}</Text>
+        {onOpen && !compact && <Text style={styles.meta}>{task.meta}</Text>}
       </View>
       <View style={[styles.badge, { backgroundColor: priorityBg[task.tone] }]}>
         <Text style={styles.badgeText}>{task.priority}</Text>
@@ -21,14 +23,3 @@ export default function TaskRow({ task, onToggle }) {
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  row: { minHeight: 61, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 8, borderWidth: 1.5, borderColor: colors.line, borderRadius: 11, backgroundColor: colors.cream },
-  box: { width: 23, height: 23, borderRadius: 6, borderWidth: 1.8, borderColor: colors.ink, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  check: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink, marginTop: -2 },
-  title: { fontFamily: fonts.semi, fontSize: 13, lineHeight: 16, color: colors.ink },
-  done: { color: '#999', textDecorationLine: 'line-through' },
-  meta: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted, marginTop: 3 },
-  badge: { paddingVertical: 4, paddingHorizontal: 6, borderWidth: 1, borderColor: colors.ink, borderRadius: 6 },
-  badgeText: { fontFamily: fonts.bold, fontSize: 9, color: colors.ink },
-});

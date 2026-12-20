@@ -17,11 +17,14 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "expo-router"
+    ],
+    "scheme": "storyonmobile",
+    "platforms": [
+      "android",
+      "ios"
     ]
   }
 }

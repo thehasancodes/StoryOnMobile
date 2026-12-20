@@ -1,0 +1,128 @@
+import { useMemo, useState } from 'react';
+import { FlatList, ScrollView, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useWorkspace } from '../Workspace';
+import { edit, go, openItem, sections } from '../navigation';
+import { matches } from '../model';
+import { statuses } from '../data';
+import { ui as s } from '../styles/ui';
+import { colors } from '../styles/theme';
+import ProjectCard from '../components/ProjectCard';
+import TaskRow from '../components/TaskRow';
+import Panel from '../components/Panel';
+import { Button, Choices, Field, Tile } from '../components/Controls';
+
+export function Projects() {
+  const { summary, save } = useWorkspace();
+  const [filter, setFilter] = useState('Active');
+  const projects = summary.campaigns.filter(p => !!p.archived === (filter === 'Archived'));
+  return <>
+    <View style={s.between}>
+      <Text style={s.title}>Projects</Text>
+      <Button onPress={() => edit('projects')}>＋ New project</Button>
+    </View>
+    <Choices options={['Active', 'Archived']} value={filter} onChange={setFilter} />
+    {!projects.length && <Text style={s.muted}>No {filter.toLowerCase()} projects.</Text>}
+    {projects.map(p => <View key={p.id} style={s.tight}>
+      <ProjectCard project={p} onPress={() => go('Work items', { project: p.id })} />
+      <View style={s.wrap}>
+        <Button color={colors.cream} onPress={() => edit('projects', { id: p.id })}>Edit</Button>
+        <Button color={colors.cream} onPress={() => save('projects', { archived: !p.archived }, p.id)}>
+          {p.archived ? 'Restore' : 'Archive'}
+        </Button>
+      </View>
+    </View>)}
+  </>;
+}
+
+export function WorkList({ search = false }) {
+  const { data, summary } = useWorkspace();
+  const params = useLocalSearchParams();
+  const [query, setQuery] = useState('');
+  const [project, setProject] = useState(params.project || '');
+  const [filter, setFilter] = useState('All');
+  const view = data.views.find(v => v.id === params.view);
+  const term = query.trim().toLowerCase();
+  const results = useMemo(() => summary.tasks.filter(t =>
+    (!project || project === t.project) && (!view || matches(t, view.rules, data.projects)) &&
+    (filter === 'All' || (filter === 'Mine' && t.assignee === 'Guildmaster') ||
+      (filter === 'Urgent' && t.priority === 'High') || (filter === 'Open' && !t.done)) &&
+    [t.id, t.title, t.description, t.assignee, t.meta, ...t.labels].join(' ').toLowerCase().includes(term)
+  ), [summary, project, filter, term, view, data.projects]);
+
+  const shortcuts = search ? sections.filter(name => name.toLowerCase().includes(term)).slice(0, 6) : [];
+  return <FlatList data={results} keyExtractor={t => t.id} keyboardShouldPersistTaps="handled"
+    contentContainerStyle={s.content} ListHeaderComponent={<View style={s.space}>
+      <Field label={view?.name || (search ? 'Find a screen or work item' : 'Search work items')}
+        placeholder="Title, ID, label or owner" value={query} onChange={setQuery} autoFocus={search} />
+      {search ? <View style={s.wrap}>{shortcuts.map(name =>
+        <Button key={name} color={colors.cream} onPress={() => go(name)}>{name}</Button>)}</View> : <>
+        <Choices options={['All', 'Mine', 'Urgent', 'Open']} value={filter} onChange={setFilter} />
+        <Choices options={[['', 'All projects'], ...data.projects.map(p => [p.id, p.name])]} value={project} onChange={setProject} />
+      </>}
+      <View style={s.between}>
+        <Text style={s.heading}>{results.length} work items</Text>
+        <Button onPress={() => edit('items', { project })}>＋ Add item</Button>
+      </View>
+    </View>}
+    ListEmptyComponent={<Text style={s.muted}>No work items match these filters.</Text>}
+    renderItem={({ item }) => <TaskRow task={item} compact={data.settings.compact} onOpen={() => openItem(item.id)} />} />;
+}
+
+export function Board() {
+  const { summary } = useWorkspace();
+  return <>
+    <Text style={s.title}>Board</Text>
+    <Text style={s.muted}>Swipe across the columns. Tap a quest to change its status.</Text>
+    <ScrollView horizontal snapToInterval={277} decelerationRate="fast" contentContainerStyle={s.lanes}>
+      {statuses.map(status => {
+        const items = summary.tasks.filter(item => item.status === status);
+        return <View style={s.lane} key={status}>
+          <View style={s.between}>
+            <Text style={s.heading}>{status} · {items.length}</Text>
+            <Button onPress={() => edit('items', { status })}>＋</Button>
+          </View>
+          {items.map(item => <TaskRow key={item.id} task={item} onOpen={() => openItem(item.id)} />)}
+        </View>;
+      })}
+    </ScrollView>
+  </>;
+}
+
+const ruleFields = [['priority', 'Priority'], ['status', 'Status'], ['assignee', 'Assignee'],
+  ['project', 'Project'], ['labels', 'Label'], ['due', 'Due date']];
+export function SavedViews() {
+  const { data, save } = useWorkspace();
+  const [name, setName] = useState('High priority work');
+  const [rules, setRules] = useState([{ field: 'priority', operator: 'is', value: 'High' },
+    { field: 'status', operator: 'is not', value: 'Done' }]);
+  const [id, setId] = useState(null);
+  const count = data.items.filter(item => matches(item, rules, data.projects)).length;
+  function update(index, key, value) {
+    setRules(rules.map((r, i) => i === index ? { ...r, [key]: value } : r));
+  }
+  async function submit() {
+    if (await save('views', { name: name.trim(), rules }, id, 'View saved.')) {
+      setId(null); setName(''); setRules([]);
+    }
+  }
+  return <>
+    <Field label="View name" value={name} onChange={setName} />
+    {rules.map((rule, i) => <Panel key={i} title={'Filter ' + (i + 1)} actionLabel="Remove"
+      onAction={() => setRules(rules.filter((_, index) => index !== i))}>
+      <View style={s.space}>
+        <Choices options={ruleFields} value={rule.field} onChange={v => update(i, 'field', v)} />
+        <Choices options={['is', 'is not', 'contains', 'is empty']} value={rule.operator} onChange={v => update(i, 'operator', v)} />
+        {rule.operator !== 'is empty' && <Field label="Value" value={rule.value} onChange={v => update(i, 'value', v)} />}
+      </View>
+    </Panel>)}
+    <Button color={colors.cream} onPress={() => setRules([...rules, { field: 'labels', operator: 'contains', value: '' }])}>＋ Add filter</Button>
+    <Button disabled={!name.trim() || rules.some(r => r.operator !== 'is empty' && !r.value.trim())} onPress={submit}>Save view · {count} matches</Button>
+    {data.views.map(v => <Tile key={v.id} title={v.name}>
+      <View style={s.wrap}>
+        <Button onPress={() => go('Work items', { view: v.id })}>Open</Button>
+        <Button color={colors.cream} onPress={() => { setName(v.name); setRules(v.rules); setId(v.id); }}>Edit filters</Button>
+      </View>
+    </Tile>)}
+  </>;
+}

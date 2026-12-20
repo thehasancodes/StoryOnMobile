@@ -1,58 +1,49 @@
 import React from 'react';
 import { View, Pressable } from 'react-native';
-import { colors } from '../theme';
+import { boxStyles } from '../styles/shell';
+import { colors } from '../styles/theme';
 
 /**
  * Neo-brutalist box with a hard offset shadow.
- * React Native can't do a solid, zero-blur colored shadow on Android,
- * so we draw the shadow as a sibling View behind the content.
+ * Draw the shadow as a sibling so its shape is identical on Android and iOS.
  *
  * style        -> outer wrapper (margins, flex, width)
  * contentStyle -> the visible box (padding, layout)
  */
 export default function NeoBox({
   children,
-  style,
-  contentStyle,
+  style = undefined,
+  contentStyle = undefined,
   offset = 4,
   radius = 19,
   borderWidth = 2.5,
-  backgroundColor = '#fff',
+  backgroundColor = colors.white,
   shadowColor = colors.ink,
-  onPress,
-  accessibilityLabel,
-  accessibilityRole,
+  onPress = undefined,
+  disabled = false,
+  accessibilityLabel = undefined,
+  accessibilityRole = undefined,
 }) {
-  const box = {
-    backgroundColor,
-    borderWidth,
-    borderColor: colors.ink,
-    borderRadius: radius,
-  };
+  const { box, shadow, margin, pressedStyle } = boxStyles(offset, radius, borderWidth, backgroundColor, shadowColor);
 
   return (
-    <View style={[{ marginRight: offset, marginBottom: offset }, style]}>
+    <View style={[margin, style]}>
       <View
         pointerEvents="none"
-        style={{
-          position: 'absolute',
-          top: offset,
-          left: offset,
-          right: -offset,
-          bottom: -offset,
-          backgroundColor: shadowColor,
-          borderRadius: radius,
-        }}
+        style={shadow}
       />
       {onPress ? (
         <Pressable
           onPress={onPress}
+          disabled={disabled}
+          accessibilityState={{ disabled }}
+          hitSlop={3}
           accessibilityLabel={accessibilityLabel}
           accessibilityRole={accessibilityRole || 'button'}
           style={({ pressed }) => [
             box,
             contentStyle,
-            pressed && { transform: [{ translateX: offset / 2 }, { translateY: offset / 2 }] },
+            pressed && pressedStyle,
           ]}
         >
           {children}

@@ -1,16 +1,17 @@
+import { ProjectCard as styles } from '../styles/dashboard';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import NeoBox from './NeoBox';
-import { colors, fonts } from '../theme';
+import { colors } from '../styles/theme';
 
-export default function ProjectCard({ project, width, onPress }) {
+export default function ProjectCard({ project, width = undefined, onPress }) {
   const fill = colors[project.color];
   return (
-    <NeoBox offset={2} radius={14} borderWidth={2} backgroundColor="#fffdf7" onPress={onPress}
+    <NeoBox offset={2} radius={14} borderWidth={2} backgroundColor={colors.cream} onPress={onPress}
       style={{ width }} contentStyle={styles.card}>
       <View style={styles.top}>
         <NeoBox offset={0} radius={9} borderWidth={1.5} contentStyle={styles.icon}>
-          <Text style={{ fontSize: 16 }}>{project.icon}</Text>
+          <Text style={styles.emoji}>{project.icon}</Text>
         </NeoBox>
         <View style={styles.count}><Text style={styles.countText}>{project.quests} quests</Text></View>
       </View>
@@ -28,10 +29,10 @@ export default function ProjectCard({ project, width, onPress }) {
 
       <View style={styles.footer}>
         <Text style={styles.footText}>{project.completed}</Text>
-        <View style={{ flexDirection: 'row' }}>
+        <View style={styles.avatars}>
           {project.avatars.map((a, i) => (
             <View key={i} style={[styles.mini, { marginLeft: i ? -3 : 0 }]}>
-              <Text style={{ fontSize: 12 }}>{a}</Text>
+              <Text style={styles.miniEmoji}>{a}</Text>
             </View>
           ))}
         </View>
@@ -39,20 +40,3 @@ export default function ProjectCard({ project, width, onPress }) {
     </NeoBox>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { padding: 12 },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  icon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  count: { paddingVertical: 3, paddingHorizontal: 6, borderWidth: 1, borderColor: colors.ink, borderRadius: 99, backgroundColor: '#f1e9d9' },
-  countText: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
-  name: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink, marginTop: 9, marginBottom: 4 },
-  desc: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted, marginBottom: 13 },
-  progressLabel: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
-  small: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
-  track: { height: 9, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, backgroundColor: '#eee7dc', overflow: 'hidden' },
-  fill: { height: '100%', borderRightWidth: 1.5, borderColor: colors.ink, borderRadius: 99 },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 9 },
-  footText: { fontFamily: fonts.semi, fontSize: 11, color: colors.muted },
-  mini: { width: 22, height: 22, borderRadius: 7, borderWidth: 1, borderColor: colors.ink, backgroundColor: '#ffe2a0', alignItems: 'center', justifyContent: 'center' },
-});

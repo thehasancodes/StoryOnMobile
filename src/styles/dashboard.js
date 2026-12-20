@@ -1,0 +1,101 @@
+import { StyleSheet } from 'react-native';
+import { colors, fonts } from './theme';
+
+// CalendarPanel
+export const CalendarPanel = StyleSheet.create({
+  arrow: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  arrowText: { fontSize: 22, lineHeight: 24, color: colors.ink },
+  container: { padding: 13 },
+  controls: { flexDirection: 'row', gap: 7 },
+  todayText: { color: colors.white, fontFamily: fonts.bold },
+  heading: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 },
+  month: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 22, color: colors.ink },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: `${100 / 7}%`, padding: 1.5, alignItems: 'center' },
+  dow: { fontFamily: fonts.bold, fontSize: 10, color: '#817888', paddingTop: 2, paddingBottom: 4 },
+  marker: { position: 'absolute', bottom: 3, width: 5, height: 5, borderRadius: 5, backgroundColor: colors.coral },
+  day: { width: '100%', height: 39, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1.5, borderColor: 'transparent' },
+  dayText: { fontFamily: fonts.semi, fontSize: 13, color: '#332b3b' },
+  today: { backgroundColor: '#292132', borderColor: '#292132' },
+  selected: { borderColor: '#bb8cf5', borderWidth: 2 },
+});
+
+// MembersPanel
+export const MembersPanel = StyleSheet.create({
+  emoji: { fontSize: 19 },
+  info: { flex: 1, minWidth: 0 },
+  button: { paddingVertical: 9, paddingHorizontal: 10 },
+  buttonText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
+  list: { gap: 7 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 9, borderWidth: 1.5, borderColor: colors.line, borderRadius: 10, backgroundColor: '#fffdf8' },
+  avatar: { width: 36, height: 36, borderRadius: 9, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  name: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink },
+  sub: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
+  status: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: colors.ink },
+});
+
+// ProjectCard
+export const ProjectCard = StyleSheet.create({
+  emoji: { fontSize: 16 },
+  avatars: { flexDirection: 'row' },
+  miniEmoji: { fontSize: 12 },
+  card: { padding: 12 },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  icon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  count: { paddingVertical: 3, paddingHorizontal: 6, borderWidth: 1, borderColor: colors.ink, borderRadius: 99, backgroundColor: '#f1e9d9' },
+  countText: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
+  name: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink, marginTop: 9, marginBottom: 4 },
+  desc: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted, marginBottom: 13 },
+  progressLabel: { flexWrap: 'wrap', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 },
+  small: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
+  track: { height: 9, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, backgroundColor: '#eee7dc', overflow: 'hidden' },
+  fill: { height: '100%', borderRightWidth: 1.5, borderColor: colors.ink, borderRadius: 99 },
+  footer: { flexWrap: 'wrap', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 9 },
+  footText: { fontFamily: fonts.semi, fontSize: 11, color: colors.muted },
+  mini: { width: 22, height: 22, borderRadius: 7, borderWidth: 1, borderColor: colors.ink, backgroundColor: '#ffe2a0', alignItems: 'center', justifyContent: 'center' },
+});
+
+// StatsRow
+export const StatsRow = StyleSheet.create({
+  flex: { flex: 1 },
+  emoji: { fontSize: 16 },
+  row: { flexDirection: 'row', gap: 6 },
+  card: { minHeight: 94, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  label: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 0.3, color: colors.ink, opacity: 0.78 },
+  number: { fontFamily: fonts.bold, fontSize: 29, lineHeight: 34, color: colors.ink, marginTop: 4 },
+  note: { fontFamily: fonts.semi, fontSize: 10, color: colors.ink, opacity: 0.75 },
+  icon: { width: 33, height: 33, alignItems: 'center', justifyContent: 'center' },
+});
+
+// TaskRow
+export const TaskRow = StyleSheet.create({
+  flex: { flex: 1 },
+  row: { minHeight: 61, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, paddingHorizontal: 8, borderWidth: 1.5, borderColor: colors.line, borderRadius: 11, backgroundColor: colors.cream },
+  compact: { minHeight: 46, paddingVertical: 5 },
+  checked: { backgroundColor: colors.mint },
+  type: { fontSize: 18 },
+  box: { width: 23, height: 23, borderRadius: 6, borderWidth: 1.8, borderColor: colors.ink, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  check: { fontSize: 15, fontFamily: fonts.bold, color: colors.ink, marginTop: -2 },
+  title: { fontFamily: fonts.semi, fontSize: 13, lineHeight: 16, color: colors.ink },
+  done: { color: '#999', textDecorationLine: 'line-through' },
+  meta: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted, marginTop: 3 },
+  badge: { paddingVertical: 4, paddingHorizontal: 6, borderWidth: 1, borderColor: colors.ink, borderRadius: 6 },
+  badgeText: { fontFamily: fonts.bold, fontSize: 9, color: colors.ink },
+});
+
+// Welcome
+export const Welcome = StyleSheet.create({
+  eyebrow: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.4, color: '#817487' },
+  h1: { fontFamily: fonts.title, fontSize: 27, lineHeight: 30, marginTop: 7, marginBottom: 6, color: colors.ink },
+  p: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.muted },
+});
+
+// QuestsPanel
+export const QuestsPanel = StyleSheet.create({
+  list: { gap: 8 },
+});
+
+// CampaignsPanel
+export const CampaignsPanel = StyleSheet.create({
+  list: { gap: 10, paddingRight: 8 },
+});
