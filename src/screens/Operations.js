@@ -1,14 +1,9 @@
 import { useState } from 'react';
-import { Share, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Text } from 'react-native';
 import { ui as s } from '../styles/ui';
 import { useWorkspace } from '../Workspace';
-import { edit, go } from '../navigation';
-import { statuses } from '../data';
-import { filterAudit } from '../reporting';
-import { validDate } from '../planningDates';
 import Panel from '../components/Panel';
-import { Button, Choices, Field, Tile, Toggle } from '../components/Controls';
+import { Button, Choices } from '../components/Controls';
 
 export function Notifications() {
   const { data: { notifications }, save } = useWorkspace();
@@ -24,96 +19,3 @@ export function Notifications() {
     </Panel>)}
   </>;
 }
-
-export function Audit() {
-  const { data } = useWorkspace();
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const invalid = (from && !validDate(from)) || (to && !validDate(to)) || (from && to && from > to);
-  const rows = invalid ? [] : filterAudit(data.audit, { query, category, from, to });
-  return <>
-    <Field label="Search activity" value={query} onChange={setQuery} />
-    <Choices label="Category" options={[['', 'All categories'], ...new Set(data.audit.map(row => row.category || 'Legacy'))]} value={category} onChange={setCategory} />
-    <Field label="From UTC date (optional YYYY-MM-DD)" value={from} onChange={setFrom} />
-    <Field label="To UTC date (optional YYYY-MM-DD)" value={to} onChange={setTo} />
-    {!!invalid && <Text style={s.error}>Enter a valid date range.</Text>}
-    <Text style={s.muted}>Date filters exclude older events without recorded timestamps. Local history keeps the latest 100 events.</Text>
-    <Button disabled={!rows.length} onPress={() => Share.share({ message: JSON.stringify(rows, null, 2) })}>Share log</Button>
-    {rows.map(a => <Tile key={a.id} title={[a.icon, a.actor, a.action].join(' ')} note={a.target + ' · ' + a.time} />)}
-  </>;
-}
-
-export function Integrations() {
-  const { data } = useWorkspace();
-  return <>
-    <Text style={s.muted}>Demo connections only. No accounts or credentials are linked.</Text>
-    {data.integrations.map(c => <Panel key={c.id} title={c.icon + ' ' + c.name}
-      subtitle={c.connected ? 'Connected' : 'Disconnected'} actionLabel="Configure"
-      onAction={() => go('Integration settings', { id: c.id })}>
-      <Text style={s.body}>{c.description}</Text>
-    </Panel>)}
-  </>;
-}
-
-export function Connection() {
-  const { id } = useLocalSearchParams();
-  const { data } = useWorkspace();
-  const current = data.integrations.find(i => i.id === id) || data.integrations[0];
-  if (!current) return <Text style={s.muted}>No integration available.</Text>;
-  return <ConnectionForm key={current.id} current={current} />;
-}
-
-function ConnectionForm({ current }) {
-  const { save } = useWorkspace();
-  const [draft, set] = useState({ direction: 'Two-way', issues: true, comments: true, ...current });
-  const update = patch => set({ ...draft, ...patch });
-  return <>
-    <Text style={s.title}>{current.name}</Text>
-    <Text style={s.muted}>Local configuration preview. Never enter credentials here.</Text>
-    <Toggle label="Connected" value={draft.connected} onChange={connected => update({ connected })} />
-    <Field label="Repository or workspace" value={draft.repo} onChange={repo => update({ repo })} />
-    <Choices label="Sync direction" options={['Two-way', 'Inbound', 'Outbound']} value={draft.direction}
-      onChange={direction => update({ direction })} />
-    {['issues', 'comments', 'pull requests', 'status changes'].map(key =>
-      <Toggle label={'Sync ' + key} key={key} value={draft[key]} onChange={v => update({ [key]: v })} />)}
-    <Button onPress={() => save('integrations', draft, current.id, 'Demo settings saved.')}>Save configuration</Button>
-  </>;
-}
-
-export { Transfers } from './Transfers';
-
-// Configuration is saved locally. Execution and permission enforcement belong on the server.
-export function Workflows() {
-  const { data, save } = useWorkspace();
-  return <Panel title="Workflow" subtitle="Local preview of transitions and approval rules">
-    <View style={s.space}>
-      {statuses.slice(1).map((state, i) => <Tile key={state} title={statuses[i] + ' → ' + state} />)}
-      {['Require assignee before starting', 'Require estimate before completion', 'Require approval before Done'].map(rule =>
-        <Toggle key={rule} label={rule} value={data.settings[rule]} onChange={v => save('settings', { [rule]: v })} />)}
-    </View>
-  </Panel>;
-}
-
-const definitions = {
-  'Custom fields': ['fields', 'property', 'required', 'Required'],
-  'Recurring work': ['recurring', 'recurring item', 'active', 'Active'],
-  Automations: ['automations', 'rule', 'enabled', 'Enabled'],
-  'Roles & permissions': ['roles', 'role'],
-};
-export function Rules({ title }) {
-  const [kind, label, flag, action] = definitions[title];
-  const { data, save } = useWorkspace();
-  return <>
-    <Text style={s.muted}>Demo configuration. Rules and permissions are saved for review only.</Text>
-    <Button onPress={() => edit(kind)}>＋ New {label}</Button>
-    {data[kind].map(row => <Panel key={row.id} title={row.name || row.title}
-      actionLabel="Edit" onAction={() => edit(kind, { id: row.id })}>
-      <Text style={s.body}>{[row.type, row.used, row.cadence, row.project, row.next, row.when, row.then, row.access].filter(Boolean).join(' · ')}</Text>
-      {!!flag && <Toggle label={action} value={row[flag]} onChange={value => save(kind, { [flag]: value }, row.id)} />}
-    </Panel>)}
-  </>;
-}
-
-export { Desk } from './Desk';

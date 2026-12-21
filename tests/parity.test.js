@@ -47,7 +47,7 @@ test('delete and unlink changes preserve unrelated records and append an audit e
   data = applyChange(data, { resource: 'items', id: item.id, values: { files: ['keep.pdf'], subtasks: [], relations: [] } });
   assert.deepEqual(data.items[0].files, ['keep.pdf']);
   assert.deepEqual(data.items[1], demoWorkspace().items[1]);
-  assert.throws(() => applyChange(data, { resource: 'items', id: item.id, values: {}, operation: 'delete' }));
+  assert.ok(!applyChange(data, { resource: 'items', id: item.id, values: {}, operation: 'delete' }).items.some(row => row.id === item.id));
 });
 
 test('recorded trends reconcile with status events, reopenings, velocity and first-completion lead time', () => {
@@ -103,14 +103,14 @@ test('custom values validate required/type/options while initiatives roll up onl
   assert.deepEqual(prepareEditorValues('initiatives', form, null, data).values.projectIds, ['web']);
 });
 
-test('grouping preserves each work item exactly once and command search covers 35 destinations', () => {
+test('grouping preserves each work item exactly once and command search covers 14 destinations', () => {
   const data = demoWorkspace();
-  assert.equal(sections.length, 35);
-  assert.equal(new Set(sections.map(slug)).size, 35);
+  assert.equal(sections.length, 14);
+  assert.equal(new Set(sections.map(slug)).size, 14);
   for (const group of ['None', 'Status', 'Priority', 'Assignee', 'Project']) {
     assert.deepEqual(groupedWork(data.items, group, data.projects).map(row => row.id).sort(), data.items.map(item => item.id).sort());
   }
-  assert.ok(searchCommands(data, sections, 'AI lab').some(row => row.target === 'AI lab'));
+  assert.equal(searchCommands(data, sections, 'AI lab').length, 0);
   assert.ok(searchCommands(data, sections, 'Create page').some(row => row.action === 'create'));
   assert.ok(searchCommands(data, sections, 'Guild handbook').some(row => row.action === 'page'));
 });

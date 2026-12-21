@@ -1,55 +1,87 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBackendClient, createRemoteWorkspaceService, endpointPath } from '../src/services/backend.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { createBackendClient, endpointPath } from '../src/services/backend.js';
 import { endpoints } from '../src/services/endpoints.js';
+import { createPayload, createResourceService, fromApi } from '../src/services/resourceContracts.js';
+import { createAccountService } from '../src/services/account.js';
 import { demoWorkspace } from '../src/data.js';
 
-test('every declared endpoint resolves parameters and serializes query values', () => {
-  assert.equal(Object.keys(endpoints).length, 123);
+test('catalogue only contains routes implemented by StoryOn and safely encodes IDs', () => {
+  const reference = new URL('../../StoryOn/backend/src/routes/mod.rs', import.meta.url);
+  const source = existsSync(reference) ? readFileSync(reference, 'utf8') : '';
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/storyon-routes.json', import.meta.url), 'utf8'));
   for (const [name, endpoint] of Object.entries(endpoints)) {
-    const params = Object.fromEntries([...endpoint.path.matchAll(/:([A-Za-z]+)/g)].map(match => [match[1], 'space /?&']));
-    const path = endpointPath(name, params, { cursor: 'a&b', empty: undefined, limit: 20 });
-    assert.ok(!path.includes(':'));
-    assert.ok(path.endsWith('?cursor=a%26b&limit=20'));
-    assert.ok(['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(endpoint.method));
-    if (Object.keys(params).length) assert.throws(() => endpointPath(name), /Missing/);
+    const canonical = '/api/v1' + endpoint.path.replace(/:id/g, '{id}');
+    const routes = [...source.matchAll(/"(\/api\/v1[^" ]+)"/g)].map(match => match[1].replace(/\{[^}]+\}/g, '{id}'));
+    assert.ok((source ? routes : fixture).includes(canonical), name);
+    const path = endpointPath(name, { id: 'WEB /?&' }, { cursor: 'a&b', empty: undefined });
+    assert.ok(path.endsWith('?cursor=a%26b'));
+    if (endpoint.path.includes(':id')) {
+      assert.ok(path.includes('WEB%20%2F%3F%26'));
+      assert.throws(() => endpointPath(name), /Missing/);
+    }
   }
-  assert.throws(() => endpointPath('missing'));
-  assert.throws(() => endpointPath('workspaceSnapshot', { workspaceId: '..' }), /Invalid/);
+  assert.throws(() => endpointPath('workspaceSnapshot'));
+  assert.throws(() => endpointPath('deleteItem', { id: '..' }), /Invalid/);
 });
 
-test('API client sends session headers, mutation keys and abort signals without automatic retries', async t => {
-  const signal = new AbortController().signal;
-  const responses = [Response.json({ data: { id: 'a' }, meta: { cursor: 'next' } }),
-    Response.json({ error: { code: 'CONFLICT', request_id: 'r1' } }, { status: 409 })];
+test('transport uses cookie credentials and plain StoryOn responses, preserves errors and never retries', async t => {
+  const responses = [Response.json([{ id: 'project' }]), Response.json({ error: 'Authentication required' }, { status: 401 }),
+    new Response(null, { status: 204 }), new Response('invalid')];
   const fetch = t.mock.method(globalThis, 'fetch', async () => responses.shift());
-  const api = createBackendClient({ origin: 'https://example.invalid', getHeaders: async () => ({ Authorization: 'Bearer test-only' }) });
-  const result = await api.call('createView', { params: { workspaceId: 'ws' }, body: { name: 'View' }, signal, idempotencyKey: 'mutation-1' });
-  assert.equal(result.meta.cursor, 'next');
+  const api = createBackendClient({ origin: 'https://example.invalid' });
+  assert.deepEqual(await api.call('listProjects'), [{ id: 'project' }]);
   const [url, options] = fetch.mock.calls[0].arguments;
-  assert.equal(url, 'https://example.invalid/api/v1/workspaces/ws/saved-views');
-  assert.equal(options.method, 'POST');
-  assert.equal(options.headers.Authorization, 'Bearer test-only');
-  assert.equal(options.headers['Idempotency-Key'], 'mutation-1');
-  assert.equal(options.signal, signal);
-  assert.deepEqual(JSON.parse(options.body), { name: 'View' });
-  await assert.rejects(api.call('deleteView', { params: { viewId: 'v' } }), { status: 409, code: 'CONFLICT', requestId: 'r1' });
-  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(url, 'https://example.invalid/api/v1/projects');
+  assert.equal(options.credentials, 'include');
+  await assert.rejects(api.call('getMe'), { status: 401, message: 'Authentication required' });
+  assert.equal(await api.call('postAuthLogout'), null);
+  await assert.rejects(api.call('listProjects'), /Invalid server response/);
+  assert.equal(fetch.mock.callCount(), 4);
+  assert.throws(() => createBackendClient({ origin: 'https://example.invalid/api' }));
 });
 
-test('remote workspace service requires canonical snapshots and sends expected revisions', async () => {
-  const data = { ...demoWorkspace(), schemaVersion: 4, revision: 1, itemEvents: [], transfers: [] };
+test('creation maps supported fields and refuses ambiguous IDs without sending local data', () => {
+  const data = demoWorkspace();
+  const item = { ...data.items[0], cycleId: 'cycle', moduleId: 'module', releaseId: 'old-release', customValues: { secret: 'local' } };
+  const payload = createPayload('items', item, data);
+  assert.equal(payload.project_id, 'web');
+  assert.equal(payload.assignee_id, '1');
+  assert.equal(payload.cycle_id, 'cycle');
+  assert.equal(payload.item_type, 'Bug');
+  assert.equal(payload.due_date, item.due);
+  for (const key of ['releaseId', 'customValues', 'comments', 'files', 'id']) assert.ok(!Object.hasOwn(payload, key));
+  assert.equal(createPayload('items', { ...item, assignee: 'Unassigned' }, data).assignee_id, null);
+  assert.throws(() => createPayload('items', { ...item, assignee: 'Missing' }, data));
+  assert.throws(() => createPayload('desk', {}, data));
+  assert.deepEqual(createPayload('pages', { title: 'Page', preview: 'Full body', category: 'Wiki' }, data), { title: 'Page', body: 'Full body', category: 'Wiki' });
+  assert.equal(fromApi('pages', { preview: 'Truncated', body: 'Full body' }).preview, 'Full body');
+});
+
+test('resource services use dedicated collaboration and mutation contracts', async () => {
   const calls = [];
-  const api = { async call(name, options) { calls.push({ name, options }); return { data: { ...data, revision: calls.length } }; } };
-  const service = createRemoteWorkspaceService(api, 'ws');
-  const loaded = await service.loadWorkspace();
-  const next = await service.commit(loaded, { resource: 'settings', values: { name: 'Changed' }, operation: 'save' });
-  assert.equal(next.revision, 2);
-  assert.equal(calls[1].name, 'workspaceChange');
-  assert.equal(calls[1].options.body.expectedRevision, 1);
-  assert.equal(calls[1].options.idempotencyKey, calls[1].options.body.clientMutationId);
-  const broken = createRemoteWorkspaceService({ async call() { return { data: {} }; } }, 'ws');
-  await assert.rejects(broken.loadWorkspace(), /Invalid workspace/);
-  const denied = createRemoteWorkspaceService({ async call() { throw Error('Forbidden'); } }, 'ws');
-  await assert.rejects(denied.commit(data, {}), /Forbidden/);
+  const api = { async call(name, options) {
+    calls.push({ name, options });
+    if (name === 'listComments') return [{ id: 'c', body: 'Hello', author: 'Alice', created_at: '2026-12-21' }];
+    if (name === 'listSubtasks') return [{ id: 's', title: 'Task', completed: true }];
+    return {};
+  } };
+  const service = createResourceService(api);
+  const details = await service.itemDetails('WEB-1');
+  assert.equal(details.comments[0].text, 'Hello');
+  assert.equal(details.subtasks[0].done, true);
+  await service.addComment('WEB-1', 'Ready');
+  assert.deepEqual(calls.at(-1), { name: 'createComment', options: { params: { id: 'WEB-1' }, body: { body: 'Ready' } } });
+  await service.toggleSubtask('s', false);
+  assert.deepEqual(calls.at(-1).options.body, { completed: false });
+  await service.readNotification('*');
+  assert.equal(calls.at(-1).name, 'readAllNotifications');
+  await service.deleteItem('WEB-1');
+  assert.equal(calls.at(-1).name, 'deleteItem');
+  await service.deleteMember('member');
+  assert.equal(calls.at(-1).name, 'deleteMember');
+  await createAccountService(api).authenticate(true, { email: 'sample@example.com', display_name: 'Sample', password: 'sample-only-password' });
+  assert.equal(calls.at(-1).name, 'postAuthRegister');
+  assert.equal(calls.at(-1).options.body.display_name, 'Sample');
 });

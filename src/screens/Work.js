@@ -4,57 +4,44 @@ import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../Workspace';
 import { back, edit, go, openItem, openPage, sections } from '../navigation';
 import { groupedWork, searchCommands } from '../workFeatures';
-import { matches, transition } from '../model';
+import { transition } from '../model';
 import { statuses } from '../data';
 import { ui as s } from '../styles/ui';
 import { colors } from '../styles/theme';
 import ProjectCard from '../components/ProjectCard';
 import TaskRow from '../components/TaskRow';
-import Panel from '../components/Panel';
-import { Button, Choices, Field, Tile } from '../components/Controls';
+import { Button, Choices, Field } from '../components/Controls';
 
 export function Projects() {
-  const { summary, save } = useWorkspace();
-  const [filter, setFilter] = useState('Active');
-  const projects = summary.campaigns.filter(p => !!p.archived === (filter === 'Archived'));
+  const { summary } = useWorkspace();
   return <>
     <View style={s.between}>
       <Text style={s.title}>Projects</Text>
-      <Button onPress={() => edit('projects')}>＋ New project</Button>
+      <Button onPress={() => edit('projects')}>+ New project</Button>
     </View>
-    <Choices options={['Active', 'Archived']} value={filter} onChange={setFilter} />
-    {!projects.length && <Text style={s.muted}>No {filter.toLowerCase()} projects.</Text>}
-    {projects.map(p => <View key={p.id} style={s.tight}>
-      <ProjectCard project={p} onPress={() => go('Work items', { project: p.id })} />
-      <View style={s.wrap}>
-        <Button color={colors.cream} onPress={() => edit('projects', { id: p.id })}>Edit</Button>
-        <Button color={colors.cream} onPress={() => save('projects', { archived: !p.archived }, p.id)}>
-          {p.archived ? 'Restore' : 'Archive'}
-        </Button>
-      </View>
-    </View>)}
+    {!summary.campaigns.length && <Text style={s.muted}>No projects yet. Create your first project.</Text>}
+    {summary.campaigns.map(p => <ProjectCard key={p.id} project={p} onPress={() => go('Work items', { project: p.id })} />)}
   </>;
 }
 
 export function WorkList({ search = false }) {
   const params = useLocalSearchParams();
-  return <WorkListContent key={JSON.stringify([params.project || '', params.view || ''])} params={params} search={search} />;
+  return <WorkListContent key={JSON.stringify([params.project || ''])} params={params} search={search} />;
 }
 
 function WorkListContent({ params, search }) {
-  const { data, summary } = useWorkspace();
+  const { data, summary, user } = useWorkspace();
   const [query, setQuery] = useState('');
   const [project, setProject] = useState(params.project || '');
   const [filter, setFilter] = useState('All');
   const [group, setGroup] = useState('None');
-  const view = data.views.find(v => v.id === params.view);
   const term = query.trim().toLowerCase();
   const results = useMemo(() => summary.tasks.filter(t =>
-    (!project || project === t.project) && (!view || matches(t, view.rules, data.projects)) &&
-    (filter === 'All' || (filter === 'Mine' && t.assignee === 'Guildmaster') ||
+    (!project || project === t.project) &&
+    (filter === 'All' || (filter === 'Mine' && t.assignee === user?.display_name) ||
       (filter === 'Urgent' && t.priority === 'High') || (filter === 'Open' && !t.done)) &&
     [t.id, t.title, t.description, t.assignee, t.meta, ...t.labels].join(' ').toLowerCase().includes(term)
-  ), [summary, project, filter, term, view, data.projects]);
+  ), [summary, project, filter, term, user?.display_name]);
 
   const commands = search ? searchCommands(data, sections, query) : [];
   function run(command) {
@@ -65,7 +52,7 @@ function WorkListContent({ params, search }) {
   }
   return <FlatList data={groupedWork(results, search ? 'None' : group, data.projects)} keyExtractor={row => row.id} keyboardShouldPersistTaps="handled"
     contentContainerStyle={s.content} ListHeaderComponent={<View style={s.space}>
-      <Field label={view?.name || (search ? 'Command palette' : 'Search work items')}
+      <Field label={search ? 'Command palette' : 'Search work items'}
         placeholder="Search items, pages, projects or commands" value={query} onChange={setQuery} autoFocus={search}
         onSubmitEditing={() => { if (search && commands[0]) run(commands[0]); else if (search && results[0]) openItem(results[0].id); }}
         onKeyPress={event => { if (search && event.nativeEvent.key === 'Escape') back(); }} />
@@ -75,7 +62,7 @@ function WorkListContent({ params, search }) {
       </View> : <>
         <Choices options={['All', 'Mine', 'Urgent', 'Open']} value={filter} onChange={setFilter} />
         <Choices options={[['', 'All projects'], ...data.projects.map(p => [p.id, p.name])]} value={project} onChange={setProject} />
-        <Choices label="Group by" options={['None', 'Status', 'Priority', 'Assignee', 'Project']} value={group} onChange={setGroup} />
+        <Choices label="Group by" options={['None', 'Status', 'Assignee', 'Project']} value={group} onChange={setGroup} />
       </>}
       <View style={s.between}>
         <Text style={s.heading}>{results.length} work items</Text>
@@ -123,46 +110,5 @@ export function Board() {
         </View>;
       })}
     </ScrollView>
-  </>;
-}
-
-const ruleFields = [['priority', 'Priority'], ['status', 'Status'], ['assignee', 'Assignee'],
-  ['project', 'Project'], ['labels', 'Label'], ['due', 'Due date']];
-export function SavedViews() {
-  const { data, save, remove } = useWorkspace();
-  const [name, setName] = useState('High priority work');
-  const [rules, setRules] = useState([{ field: 'priority', operator: 'is', value: 'High' },
-    { field: 'status', operator: 'is not', value: 'Done' }]);
-  const [id, setId] = useState(null);
-  const count = data.items.filter(item => matches(item, rules, data.projects)).length;
-  function update(index, key, value) {
-    setRules(rules.map((r, i) => i === index ? { ...r, [key]: value } : r));
-  }
-  async function submit() {
-    if (await save('views', { name: name.trim(), rules }, id, 'View saved.')) {
-      setId(null); setName(''); setRules([]);
-    }
-  }
-  return <>
-    <Field label="View name" value={name} onChange={setName} />
-    {rules.map((rule, i) => <Panel key={i} title={'Filter ' + (i + 1)} actionLabel="Remove"
-      onAction={() => setRules(rules.filter((_, index) => index !== i))}>
-      <View style={s.space}>
-        <Choices options={ruleFields} value={rule.field} onChange={v => update(i, 'field', v)} />
-        <Choices options={['is', 'is not', 'contains', 'is empty']} value={rule.operator} onChange={v => update(i, 'operator', v)} />
-        {rule.operator !== 'is empty' && <Field label="Value" value={rule.value} onChange={v => update(i, 'value', v)} />}
-      </View>
-    </Panel>)}
-    <Button color={colors.cream} onPress={() => setRules([...rules, { field: 'labels', operator: 'contains', value: '' }])}>＋ Add filter</Button>
-    <Button disabled={!name.trim() || rules.some(r => r.operator !== 'is empty' && !r.value.trim())} onPress={submit}>Save view · {count} matches</Button>
-    {data.views.map(v => <Tile key={v.id} title={v.name}>
-      <View style={s.wrap}>
-        <Button onPress={() => go('Work items', { view: v.id })}>Open</Button>
-        <Button color={colors.cream} onPress={() => { setName(v.name); setRules(v.rules); setId(v.id); }}>Edit filters</Button>
-        <Button color={colors.cream} onPress={async () => {
-          if (await remove('views', v.id) && id === v.id) { setId(null); setName(''); setRules([]); }
-        }}>Delete view</Button>
-      </View>
-    </Tile>)}
   </>;
 }

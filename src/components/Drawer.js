@@ -17,7 +17,7 @@ function NavItem({ label, active, onPress }) {
   );
 }
 
-export default function Drawer({ open, onClose, active, name, onNavigate, onClosed = undefined }) {
+export default function Drawer({ open, onClose, active, name, user = undefined, onNavigate, onClosed = undefined }) {
   const { width } = useWindowDimensions();
   const drawerW = Math.min(290, Math.min(width, 480) * 0.86);
   const [x] = useState(() => new Animated.Value(-drawerW - 10));
@@ -79,8 +79,8 @@ export default function Drawer({ open, onClose, active, name, onNavigate, onClos
               contentStyle={styles.user}>
               <View style={styles.userAvatar}><Text style={styles.emoji}>🧙‍♀️</Text></View>
               <View style={styles.flex}>
-                <Text style={styles.userName}>Guildmaster</Text>
-                <Text style={styles.userSub}>Level 5 · Project lead</Text>
+                <Text style={styles.userName}>{user?.display_name || 'Guildmaster'}</Text>
+                <Text style={styles.userSub}>{user?.email || 'Frontend preview'}</Text>
               </View>
               <Text style={styles.more}>•••</Text>
             </NeoBox>

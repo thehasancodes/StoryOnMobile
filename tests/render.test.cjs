@@ -74,7 +74,7 @@ const Page = require('../src/app/page/[id].js').default;
 
 function reset() {
   const data = migrateWorkspace(demoWorkspace());
-  workspace = { data, summary: summarize(data), save: async () => true, remove: async () => true, notify() {} };
+  workspace = { user: { display_name: 'Guildmaster', email: 'guildmaster@example.com' }, authenticate: async () => {}, signOut: async () => {}, data, summary: summarize(data), save: async () => true, remove: async () => true, notify() {} };
   params = {}; stateOverrides = new Map();
 }
 function render(Component) {
@@ -84,7 +84,7 @@ function render(Component) {
   return html;
 }
 
-test('all 35 destinations and additional item/page/search routes render', () => {
+test('all 14 destinations and additional item/page/search routes render', () => {
   reset();
   for (const name of sections) {
     params = { section: slug(name) };
@@ -99,21 +99,51 @@ test('all shared editor kinds render new and existing forms', () => {
   reset();
   for (const kind of Object.keys(forms)) {
     params = { kind }; assert.doesNotThrow(() => render(Editor), 'new ' + kind);
-    params = { kind, id: workspace.data[kind][0]?.id }; assert.doesNotThrow(() => render(Editor), 'edit ' + kind);
+    if (kind === 'pages') { params = { kind, id: workspace.data[kind][0]?.id }; render(Editor); }
   }
 });
 
-test('alternate planning, import, desk and admin panels render without missing data', () => {
+test('removed destinations redirect instead of exposing obsolete screens', () => {
   reset();
-  for (const [section, initial, next] of [
-    ['Releases', 'List', 'Timeline'], ['Milestones', 'Active', 'Completed'],
-    ['Desk', 'Queue', 'Public intake'], ['Desk', 'Queue', 'Requester portal'], ['Desk', 'Queue', 'SLA settings'],
-    ['Imports & exports', 0, 1], ['Imports & exports', 0, 2],
-    ['Admin settings', 'Security', 'Billing'], ['Admin settings', 'Security', 'Data retention'], ['Admin settings', 'Security', 'Domains'],
-  ]) {
-    params = { section: slug(section) }; stateOverrides = new Map([[initial, next]]);
-    assert.doesNotThrow(() => render(Section), section + ': ' + next);
+  for (const section of ['Releases', 'Roadmap', 'Time tracking', 'Integrations', 'Integration settings',
+    'Imports & exports', 'Workflows', 'Automations', 'Saved views', 'Audit log', 'Onboarding',
+    'Workspace', 'Roles & permissions', 'Custom fields', 'Recurring work', 'Publishing', 'AI lab',
+    'Desk', 'Admin settings', 'UI states', 'Settings']) {
+    params = { section: slug(section) };
+    assert.ok(renderToStaticMarkup(React.createElement(Section)).includes('data-native="Redirect"'), section);
   }
+});
+
+test('removed editors and unsupported update routes cannot expose a form', () => {
+  reset();
+  for (const kind of ['releases', 'roles', 'fields', 'recurring', 'automations', 'desk', 'teamspaces']) {
+    params = { kind }; assert.ok(render(Editor).includes('Record unavailable'));
+  }
+  for (const kind of ['projects', 'modules', 'milestones', 'initiatives']) {
+    params = { kind, id: workspace.data[kind][0].id };
+    assert.ok(render(Editor).includes('Record unavailable'));
+  }
+});
+
+test('signed-out preview gates workspace routes behind the account form', () => {
+  reset(); workspace.user = null;
+  const html = render(Home);
+  assert.ok(html.includes('Welcome to StoryOn'));
+  assert.ok(html.includes('Google sign-in unavailable'));
+  assert.ok(!html.includes('Immediate quests'));
+});
+
+test('item and page details do not expose removed publishing or attachment features', () => {
+  reset(); params = { id: workspace.data.items[0].id };
+  const item = render(Item);
+  assert.ok(item.includes('Delete work item'));
+  assert.ok(!item.includes('Attachments'));
+  workspace.data.pages[0].published = true;
+  workspace.data.pages[0].allowComments = true;
+  params = { id: workspace.data.pages[0].id };
+  const page = render(Page);
+  assert.ok(!page.includes('Preview comments'));
+  assert.ok(!page.includes('public URL'));
 });
 
 test('empty collections render on every destination', () => {

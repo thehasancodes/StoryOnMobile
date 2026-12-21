@@ -3,9 +3,10 @@ import React from 'react';
 import { View, Text } from 'react-native';
 import NeoBox from './NeoBox';
 import Panel from './Panel';
+import { Button, Choices } from './Controls';
 import { colors, statusColor } from '../styles/theme';
 
-function MemberCard({ member }) {
+function MemberCard({ member, onRemove, onRole }) {
   return (
     <View style={styles.card}>
       <View style={[styles.avatar, { backgroundColor: colors[member.tone] || colors.peach }]}>
@@ -14,7 +15,10 @@ function MemberCard({ member }) {
       <View style={styles.info}>
         <Text style={styles.name} numberOfLines={1}>{member.name}</Text>
         <Text style={styles.sub} numberOfLines={1}>{member.role} · {member.status}</Text>
+        {!!member.email && <Text style={styles.sub}>{member.email}</Text>}
+        {onRole && member.role !== 'owner' && <Choices label="Role" options={['admin', 'member', 'viewer']} value={member.role} onChange={role => onRole(member, role)} />}
       </View>
+      {onRemove && member.role !== 'owner' && <Button onPress={() => onRemove(member)}>Remove</Button>}
       <View accessibilityLabel={member.status}
         style={[styles.status, { backgroundColor: statusColor[member.status] || colors.muted }]} />
     </View>
@@ -30,12 +34,12 @@ function AddButton({ onPress }) {
   );
 }
 
-export default function MembersPanel({ members, onAdd }) {
+export default function MembersPanel({ members, onAdd, onRemove, onRole = undefined }) {
   return (
     <Panel title="Guild members 🛡️" subtitle={`${members.length} heroes in your party`}
       action={<AddButton onPress={onAdd} />}>
       <View style={styles.list}>
-        {members.map((m) => <MemberCard key={m.id} member={m} />)}
+        {members.map((m) => <MemberCard key={m.id} member={m} onRemove={onRemove} onRole={onRole} />)}
       </View>
     </Panel>
   );

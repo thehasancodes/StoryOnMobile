@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { demoWorkspace } from '../src/data.js';
 import { createWorkspaceStorage, migrateWorkspace } from '../src/services/workspaceStorage.js';
 import { validateWorkspace } from '../src/services/workspaceSchema.js';
-import { createRemoteWorkspaceService } from '../src/services/backend.js';
 import { workspaceErrorMessage } from '../src/services/workspaceErrors.js';
 
 test('malformed current snapshots are rejected without overwriting saved data', async () => {
@@ -25,8 +24,7 @@ test('shared schema accepts legacy migration and requires canonical remote revis
   assert.equal(validateWorkspace(legacy), legacy);
   const data = migrateWorkspace(legacy);
   for (const revision of [undefined, null, '1', -1, 1.5]) {
-    const service = createRemoteWorkspaceService({ async call() { return { data: { ...data, revision } }; } }, 'ws');
-    await assert.rejects(service.loadWorkspace(), /Invalid workspace/);
+    assert.throws(() => validateWorkspace({ ...data, revision }, { remote: true }), /Invalid workspace/);
   }
   assert.doesNotThrow(() => validateWorkspace({ ...data, revision: 0 }, { remote: true }));
   assert.throws(() => migrateWorkspace({ ...legacy, itemEvents: {} }), /Invalid workspace/);

@@ -1,22 +1,32 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Text } from 'react-native';
 import MembersPanel from '../components/MembersPanel';
 import AddMemberModal from '../components/AddMemberModal';
 import { useWorkspace } from '../Workspace';
+import { ui as s } from '../styles/ui';
 
 export default function Team() {
   const [open, setOpen] = useState(false);
-  const { data, save } = useWorkspace();
+  const { data, save, remove, remote } = useWorkspace();
   async function add(member) {
-    const names = ['Guildmaster', ...data.members.map(m => m.name)];
-    if (names.some(n => n.toLowerCase() === member.name.toLowerCase())) {
-      return Alert.alert('Name already in use', 'Use a distinct display name to keep assignments clear.');
+    if (data.members.some(existing => existing.email?.toLowerCase() === member.email.toLowerCase())) {
+      Alert.alert('Already a member', 'This email is already in your workspace.'); return false;
     }
-    const values = { ...member, status: 'Invited', online: false, avatar: '🧑‍🚀', tone: 'peach' };
-    if (await save('members', values, null, member.name + ' added to the demo guild.')) setOpen(false);
+    const values = { ...member, name: member.email.split('@')[0], status: 'Active', online: true, avatar: '\u2726', tone: 'mint' };
+    const success = await save('members', values, null, 'Member added to the local preview.');
+    if (success) setOpen(false);
+    return success;
+  }
+  function removeMember(member) {
+    Alert.alert('Remove member?', 'Remove ' + member.name + ' from this workspace?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => remove('members', member.id) },
+    ]);
   }
   return <>
-    <MembersPanel members={data.members} onAdd={() => setOpen(true)} />
+    <Text style={s.muted}>{remote ? 'Add a registered StoryOn account by email.' : 'Add an existing account by email. Account lookup will be connected with the backend.'}</Text>
+    <MembersPanel members={data.members} onAdd={() => setOpen(true)} onRemove={removeMember}
+      onRole={(member, role) => save('members', { role }, member.id, 'Role updated.')} />
     {open && <AddMemberModal visible onClose={() => setOpen(false)} onSubmit={add} />}
   </>;
 }

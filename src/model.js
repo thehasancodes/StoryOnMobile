@@ -54,7 +54,7 @@ export function transition(item, status) {
   return { status, previous: status === 'Done' ? item.status : undefined };
 }
 
-export const planningLinks = { cycleId: 'cycles', moduleId: 'modules', releaseId: 'releases' };
+export const planningLinks = { cycleId: 'cycles', moduleId: 'modules' };
 
 export function planningScope(data, resource, id) {
   const field = Object.keys(planningLinks).find(key => planningLinks[key] === resource);
@@ -150,16 +150,19 @@ export function applyChange(data, { resource, id, values, operation = 'save' }, 
     (Array.isArray(data[resource]) && !['audit', 'itemEvents'].includes(resource));
   if (!Object.hasOwn(data, resource) || !mutable) throw Error('Invalid resource');
   if (!['save', 'delete'].includes(operation)) throw Error('Invalid operation');
-  if (operation === 'delete' && (resource !== 'views' || !id)) throw Error('Deletion is not supported for this resource');
+  if (operation === 'delete' && (!['views', 'items', 'members'].includes(resource) || !id)) throw Error('Deletion is not supported for this resource');
 
   const timestamp = new Date(now).toISOString();
   const prepared = prepareValues(data, resource, id, values, timestamp);
   const next = changeResource(data, resource, id, prepared, operation, now);
   const updated = { ...data, [resource]: next };
-  if (resource === 'items') {
+  if (resource === 'items' && operation !== 'delete') {
     const previous = id ? data.items.find(row => row.id === id) : null;
     const item = id ? next.find(row => row.id === id) : next[0];
     updated.itemEvents = recordItemEvent(data, item, previous, timestamp, now);
+  }
+  if (resource === 'items' && operation === 'delete') {
+    updated.items = next.map(item => ({ ...item, relations: item.relations.filter(key => key !== id) }));
   }
   if (resource === 'logs' && prepared.fromTimer) updated.timer = null;
   const entry = auditEntry(data, resource, id, prepared, operation, timestamp, now);

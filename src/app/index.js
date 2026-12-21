@@ -7,13 +7,13 @@ import CampaignsPanel from '../components/CampaignsPanel';
 import QuestsPanel from '../components/QuestsPanel';
 import CalendarPanel from '../components/CalendarPanel';
 import Panel from '../components/Panel';
-import { Progress, Tile } from '../components/Controls';
+import { Progress } from '../components/Controls';
 import Team from '../screens/Team';
 import { go } from '../navigation';
 import { useWorkspace } from '../Workspace';
 import { planningScope, transition } from '../model';
 import { useToday } from '../hooks';
-import { cycleCountdown, planningDateLabel, planningEvents } from '../planningDates';
+import { cycleCountdown, planningDateLabel } from '../planningDates';
 import { ui as s } from '../styles/ui';
 
 export default function Home() {
@@ -34,16 +34,13 @@ export default function Home() {
     <StatsRow remaining={remaining} completed={completed} />
     <CampaignsPanel projects={campaigns.filter(p => !p.archived)} onAll={() => go('Projects')}
       onOpenProject={p => go('Work items', { project: p.id })} />
-    <QuestsPanel tasks={tasks.slice(0, 4)} onToggle={toggle} onViewAll={() => go('Work items')} />
+    <QuestsPanel tasks={tasks.filter(task => !task.done).slice(0, 4)} onToggle={toggle} onViewAll={() => go('Work items')} />
     {cycle && <Panel title={cycle.name} subtitle={planningDateLabel('cycles', cycle)} actionLabel="Cycles →" onAction={() => go('Cycles')}>
       <Progress value={planningScope(data, 'cycles', cycle.id).progress} />
       <Text style={s.muted}>{cycleCountdown(cycle, today)}</Text>
     </Panel>}
-    <CalendarPanel items={tasks} events={planningEvents(data)} onSelect={day => go('Calendar', { day })} />
+    <CalendarPanel items={tasks} onSelect={day => go('Calendar', { day })} />
     <View onLayout={e => { membersY.current = e.nativeEvent.layout.y; }}><Team /></View>
-    {data.settings.updates && <Panel title="Recent activity" actionLabel="Audit log →" onAction={() => go('Audit log')}>
-      <View style={s.space}>{data.audit.slice(0, 3).map(a =>
-        <Tile key={a.id} title={a.actor + ' ' + a.action} note={[a.target, a.time].filter(Boolean).join(' · ')} />)}</View>
-    </Panel>}
+
   </Screen>;
 }

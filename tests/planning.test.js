@@ -31,7 +31,7 @@ test('migration preserves existing records and backs up the original snapshot on
   assert.deepEqual({ ...data.settings, historyStartedAt: undefined }, { ...original.settings, historyStartedAt: undefined });
   assert.ok(data.settings.historyStartedAt);
   original.items.forEach((item, index) => {
-    assert.deepEqual(data.items[index], { cycleId: '', moduleId: '', releaseId: '', ...item });
+    assert.deepEqual(data.items[index], { cycleId: '', moduleId: '', ...item });
   });
   assert.equal(migrateWorkspace(data), data);
   assert.deepEqual(await service.loadWorkspace(), data);
@@ -43,12 +43,12 @@ test('board status changes persist once and update only linked planning scopes',
   let data = await service.loadWorkspace();
   const item = data.items[0];
   data = await service.commit(data, { resource: 'items', id: item.id,
-    values: { cycleId: '1', moduleId: '2', releaseId: '3' } });
+    values: { cycleId: '1', moduleId: '2' } });
   const before = data;
   data = await service.commit(data, { resource: 'items', id: item.id, values: transition(item, 'Done') });
   assert.equal(data.audit.length, before.audit.length + 1);
   assert.equal(summarize(data).completed, summarize(before).completed + 1);
-  for (const [resource, id] of [['cycles', '1'], ['modules', '2'], ['releases', '3']]) {
+  for (const [resource, id] of [['cycles', '1'], ['modules', '2']]) {
     assert.equal(planningScope(data, resource, id).progress, 100);
     assert.equal(planningScope(data, resource, id).total, 1);
     assert.equal(planningScope(data, resource, 'other').total, 0);
@@ -62,7 +62,7 @@ test('board status changes persist once and update only linked planning scopes',
   assert.equal(planningScope(data, 'cycles', '1').total, 0);
   assert.equal(planningScope(data, 'cycles', '2').total, 1);
   assert.equal(planningScope(data, 'modules', '2').total, 0);
-  assert.equal(planningScope(data, 'releases', '3').total, 1);
+  assert.equal(planningScope(data, 'releases', '3').total, 0);
 });
 
 test('invalid links cannot overwrite saved items and linked IDs survive renaming', async () => {

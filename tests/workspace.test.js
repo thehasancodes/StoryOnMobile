@@ -68,6 +68,22 @@ test('API transport preserves metadata and rejects forbidden or malformed respon
   assert.equal(fetch.mock.calls[0].arguments[0], 'https://example.invalid/api/v1/workspaces');
   await assert.rejects(call, { status: 403, code: 'DENIED' });
   await assert.rejects(call, { status: 200 });
-  assert.deepEqual(await call(), { data: null });
+  assert.equal(await call(), null);
   assert.equal(fetch.mock.callCount(), 4);
+});
+
+
+test('deleting work items and members preserves unrelated data and updates summaries', () => {
+  const data = demoWorkspace();
+  const item = data.items[0];
+  data.items[1].relations = [item.id];
+  const next = applyChange(data, { resource: 'items', id: item.id, values: {}, operation: 'delete' });
+  assert.ok(!next.items.some(row => row.id === item.id));
+  assert.deepEqual(next.items[0].relations, []);
+  assert.equal(summarize(next).remaining, summarize(data).remaining - 1);
+  assert.equal(data.items.length, next.items.length + 1);
+  assert.deepEqual(next.pages, data.pages);
+  const removed = applyChange(next, { resource: 'members', id: data.members[0].id, values: {}, operation: 'delete' });
+  assert.equal(removed.members.length, data.members.length - 1);
+  assert.deepEqual(removed.items, next.items);
 });

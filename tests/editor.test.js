@@ -48,14 +48,14 @@ test('editor retains validation messages, numeric bounds and optional planning l
   assert.equal(validate({ due: '2027-02-29' }).error, 'Enter a real date as YYYY-MM-DD.');
   assert.equal(validate({ due: '', labels: '', cycleId: '', moduleId: '', releaseId: '' }).error, '');
   const milestone = data.milestones[0];
-  assert.equal(prepareEditorValues('milestones', { ...milestone, progress: 101 }, milestone, data).error, 'Invalid Progress (%)');
+  assert.equal(prepareEditorValues('milestones', { ...milestone, status: 'Completed' }, milestone, data).error, '');
 });
 
-test('project keys still normalize and reject duplicates except on their own record', () => {
+test('project keys are generated from names and avoid collisions', () => {
   const data = demoWorkspace();
   const project = data.projects[0];
-  assert.equal(prepareEditorValues('projects', { name: 'Test', key: 'doc', description: '' }, null, data).values.key, 'DOC');
-  assert.match(prepareEditorValues('projects', { name: 'Test', key: 'web' }, null, data).error, /unique key/);
+  assert.equal(prepareEditorValues('projects', { name: 'Test', key: 'doc', description: '' }, null, data).values.key, 'TEST');
+  assert.equal(prepareEditorValues('projects', { name: 'WEB' }, null, data).values.key, 'WEB1');
   assert.equal(prepareEditorValues('projects', { ...project, key: 'web' }, project, data).error, '');
 });
 
@@ -78,7 +78,7 @@ test('editor options retain IDs for items, names for planning projects and resou
   assert.deepEqual(items.project[0], [data.projects[0].id, data.projects[0].name]);
   assert.deepEqual(items.cycleId[0], ['', 'Unassigned']);
   assert.deepEqual(items.status, statuses);
-  assert.deepEqual(editorOptions('cycles', data, data.projects).status, ['Upcoming', 'Current', 'Completed']);
-  assert.deepEqual(editorOptions('desk', data, data.projects).status, ['New', 'In progress', 'Waiting', 'Resolved']);
+  assert.deepEqual(editorOptions('cycles', data, data.projects).status, ['Upcoming', 'Current', 'Paused', 'Completed']);
+  assert.deepEqual(editorOptions('milestones', data, data.projects).status, ['Planned', 'In progress', 'Completed']);
   assert.deepEqual(editorOptions('modules', data, data.projects).project[0], [data.projects[0].name, data.projects[0].name]);
 });

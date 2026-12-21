@@ -1,6 +1,5 @@
 import { request } from './api.js';
 import { endpoints } from './endpoints.js';
-import { validateWorkspace } from './workspaceSchema.js';
 
 export function endpointPath(name, params = {}, query = {}) {
   const endpoint = Object.hasOwn(endpoints, name) && endpoints[name];
@@ -16,29 +15,13 @@ export function endpointPath(name, params = {}, query = {}) {
 }
 
 export function createBackendClient({ origin, getHeaders = async () => ({}) }) {
-  if (!/^https?:\/\/[^/]+/.test(origin || '')) throw Error('Configure an API origin before enabling the backend');
+  const url = new URL(origin);
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw Error('Configure an API origin without a path or credentials');
   return {
     async call(name, { params = {}, query = {}, body = undefined, signal = undefined, idempotencyKey = '' } = {}) {
       const path = endpointPath(name, params, query);
       const headers = { ...await getHeaders(), ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }) };
       return request(origin, path, { method: endpoints[name].method, body, headers, signal });
-    },
-  };
-}
-
-export function createRemoteWorkspaceService(api, workspaceId) {
-  let sequence = 0;
-  const session = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-  function snapshot(response) {
-    return validateWorkspace(response?.data, { remote: true });
-  }
-  return {
-    remote: true,
-    async loadWorkspace() { return snapshot(await api.call('workspaceSnapshot', { params: { workspaceId } })); },
-    async commit(data, change) {
-      const clientMutationId = session + '-' + ++sequence;
-      return snapshot(await api.call('workspaceChange', { params: { workspaceId }, idempotencyKey: clientMutationId,
-        body: { ...change, expectedRevision: data.revision, clientMutationId } }));
     },
   };
 }

@@ -1,40 +1,27 @@
-# Frontend parity review
+# Current StoryOn parity review
 
-This implementation covers the requested six groups and all 35 menu destinations. It was compared with the sibling StoryOn website sources and the supplied feature checklist. This is functional frontend coverage, not a claim of verified pixel-for-pixel or live-service parity.
+Reference: StoryOn's current App.jsx, Sidebar.jsx and connected forms/views, inspected 2026-12-21. Earlier documentation describing 35 destinations is superseded.
 
-| Area | Implemented behavior |
-| --- | --- |
-| Stability | Route-driven form/list/calendar reset; latest-snapshot commits; collision-safe local IDs; drawer navigation after close; saved-view deletion and item subtask, attachment and relation removal. |
-| Reporting | Persisted creation/status events, daily trends, unique-item velocity, first-completion lead time, and Monday-based UTC effort totals by week/item/project. Unknown legacy timestamps are excluded and disclosed. |
-| Work and knowledge | Unified search/navigation/quick-create commands, work grouping, Markdown toolbar and native rendering, definition-driven custom fields, linked-project initiative rollups. |
-| Transfers and audit | Sample import labels mapping and totals; actual JSON/CSV/Excel-compatible XML file sharing; transfer history; date/category audit filters. Import execution remains a preview. |
-| Administration | Local publishing reader, reserved public URL/copy, navigation/comment settings; Desk intake/requester/SLA previews; security recommendations; Google sign-in preview. |
-| AI lab | Navigation and route, assistance/memory/agents/applets configuration, context/approval controls. No model requests are sent. |
+## Navigation
 
-## Validation
+Exactly 14 destinations: Home, Projects, Work items, Board, Cycles, Modules, Calendar, Milestones, Initiatives, Pages, Analytics, Team, Notifications and Account. The shared menu also controls command search. Removed destinations redirect home and unsupported editor routes show an unavailable state.
 
-Final results: **43 tests passed**, lint passed, typecheck passed, Expo dependency compatibility passed, Android/iOS production exports passed, and `git diff --check` passed.
+Removed: Releases, Roadmap, Time tracking, Integrations, Integration settings, Imports & exports, Workflows, Automations, Saved views, Audit log, Onboarding, Workspace, Roles & permissions, Custom fields, Recurring work, Publishing, AI lab, Desk, Admin settings, UI states and Settings.
 
-- Node tests cover persistence/migration, failed writes, mutation history, analytics, effort, field validation, relationships, search/grouping, Markdown, transfer formats, audit filters and API contracts.
-- Mocked native render smoke tests cover every destination, every shared editor kind, alternate panels and empty collections. These tests do not validate native layout or gestures.
-- ESLint and JavaScript typechecking cover the source tree.
-- Expo dependency compatibility and Android/iOS production exports are checked separately.
+## Behavior
 
-The production dependency audit reported 23 moderate affected package entries, propagated through Expo dependencies from minimatch advisories, with no automatic fix available. It reported no high or critical entries. This remains a dependency maintenance issue; SDK dependencies were not forcibly upgraded outside Expo's compatible versions.
+- Project creation generates its key; unsupported project edit/archive actions are removed.
+- Work items support creation, description/status changes, comments, subtasks, read-only same-workspace relations and confirmed deletion. Attachment controls, editable relations, custom values and release assignment are removed.
+- Planning forms include project/goal/Paused cycle status, module description/lead, milestone status and initiative description/owner/projects. Unsupported update actions are removed.
+- Pages support full-body reading/editing without publishing settings, public URLs or visitor comments.
+- Calendar shows work-item deadlines. Analytics shows created/completed/active work, points, recorded lead time and progress by project; the older time/velocity/export dashboards are removed.
+- Team adds an account email with member/viewer/admin role and supports confirmed removal. Account supports preview profile/sign-out and validated sign-in/registration forms; reset and Google remain unavailable. Sign-out gates workspace screens behind the account form.
+- Changes remain local. Historic snapshots and migration helpers are retained for compatibility; removed collections are not reachable from the UI.
 
-## Device acceptance checks
+## Verification
 
-1. Change project/view/day/connection route parameters while revisiting screens; verify the displayed selection and form match the route.
-2. Open and close the drawer, navigate during closing, use hardware back, and check keyboard/large-text scrolling.
-3. Create an item, change its status, save worklogs, restart, and verify analytics and weekly totals persist.
-4. Edit custom fields, link initiative projects, remove item links and delete a saved view; verify persistence after restart.
-5. Format a page, use its reader, toggle comments/navigation and copy its placeholder URL.
-6. Share JSON, CSV and Excel XML on Android/iOS; open each file in a suitable viewer. Native sharing reports only that the share sheet opened, not successful delivery.
+Lint, JavaScript typechecking and Node tests cover supported/removed routes, signed-out rendering, empty collections, form validation, work-item/member deletion, persisted changes and actual API mappings. The backend route fixture is checked against the sibling source when present and allows standalone mobile checkouts to run tests.
 
-No physical-device walkthrough was available in this session. Clipboard, native share sheets, animation timing and accessibility layout need those checks. Excel export is SpreadsheetML XML, not XLSX.
+Final results: 51 Node tests passed; lint, typecheck and git diff --check passed; Android and iOS production Hermes exports passed (dist-parity). The compiler required execution outside the restricted sandbox. Render smoke tests use native mocks; physical-device layout, keyboard, gesture and accessibility walkthroughs remain manual acceptance checks. No live-server interoperability is claimed.
 
-## Backend handoff
-
-See [BACKEND_CONTRACT.md](BACKEND_CONTRACT.md) for the endpoint catalogue and optional service adapter. The app defaults to local persistence. Proposed routes need server agreement and implementation; authentication, imports, public hosting, requester identity, SLA enforcement and AI execution are not live. Publishing uses reserved `.example` URLs. Attachments remain filename references rather than uploaded files.
-
-Schema 4 retains earlier records and creates migration backups before overwriting older snapshots. Restoring a whole backup would discard edits made after that backup; use a compatible reader or a field-preserving migration when reverting code.
+See [BACKEND_CONTRACT.md](BACKEND_CONTRACT.md) for the later integration steps and known server response-shape limits.

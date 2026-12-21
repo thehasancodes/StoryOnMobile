@@ -35,7 +35,7 @@ export function groupedWork(items, group, projects) {
 export function searchCommands(data, sections, query) {
   const term = query.trim().toLowerCase();
   const commands = [
-    ...[['items', 'work item'], ['projects', 'project'], ['pages', 'page'], ['cycles', 'cycle'], ['desk', 'request']]
+    ...[['items', 'work item'], ['projects', 'project'], ['pages', 'page'], ['cycles', 'cycle'], ['modules', 'module'], ['milestones', 'milestone'], ['initiatives', 'initiative']]
       .map(([kind, label]) => ({ id: 'new:' + kind, label: 'Create ' + label, action: 'create', target: kind })),
     ...sections.map(name => ({ id: 'nav:' + name, label: 'Open ' + name, action: 'navigate', target: name })),
     ...data.projects.map(project => ({ id: 'project:' + project.id, label: 'Project: ' + project.name, action: 'project', target: project.id })),
