@@ -1,70 +1,35 @@
-# StoryOnMobile backend handoff
+# StoryOnMobile API contract
 
-## API runtime integration
+The reference is the shared StoryOn Rust router and its handlers at commit `838d2f0`. The mobile app connects directly to that server. Development builds with no API origin use a temporary in-memory preview. Preview changes are never uploaded.
 
-Set `EXPO_PUBLIC_API_ORIGIN` to the server origin (without `/api/v1`) and restart Expo to enable the API workspace. Without it, the existing device preview remains available. No preview data is uploaded. See `.env.example`.
+## Configuration and session
 
-The provider restores `/auth/me`, uses registration/login/logout endpoints, clears in-memory workspace data on logout or mutation 401, and loads the nine supported resource collections plus server analytics. Comments/subtasks load when opening an item and save through their dedicated endpoints. Supported mutations refetch server state; a failed refresh after a confirmed write blocks further editing until reload, without replaying the mutation.
+- Set `EXPO_PUBLIC_API_ORIGIN` to a device-reachable server origin without credentials, a path, query or fragment. The client appends `/api/v1`. Use HTTPS for deployed servers. Restart Expo after changing the setting and set the correct value when creating release bundles.
+- `src/workspace/session.js` creates the API client, account service and workspace service. An invalid origin or a missing release origin shows configuration help. The placeholder in `.env.example` is not a deployment.
+- `src/services/api/client.js` sends JSON with cookie credentials. Responses are plain resources or arrays. HTTP 204 maps to null. HTTP errors retain status codes. The app leaves the HttpOnly session cookie to the networking stack.
+- Startup restores `GET /auth/me`. After registration or login, the returned account ID must match the restored identity before the app loads workspace records. The app clears the session on logout or a session-expiry response. It never stores passwords or copies cookies into application storage.
+- The current Google flow redirects through a browser. Native sign-in stays disabled until the server provides a compatible callback and session handoff.
 
-This integration has unit/render coverage but has not been validated against a running deployment or native cookie persistence. Google native OAuth still needs a server callback contract. The broader settings, switching, attachments, releases, integrations, automation and AI features have no server endpoints and remain unimplemented. The historical handoff below describes the earlier preview implementation; its statements that API integration is absent are superseded by this section.
+## Reads and writes
 
-## Reference and runtime
+The authenticated workspace loads projects, work items, members, cycles, modules, pages, milestones, initiatives, notifications and analytics. Home refreshes these records on demand. A failed manual refresh retains the last loaded view unless the session expired. Changes made elsewhere require a refresh.
 
-Reference: sibling StoryOn/src/App.jsx, its connected components, StoryOn/backend/API.md and backend/src/routes/mod.rs, inspected 2026-12-21. APPLICATION_SPEC.md describes a larger future product and is **not** the current contract.
+The client sends a resource-specific mutation and reloads server data after success. Comments and subtasks load on item entry and refresh after changes to an open item. A failed refresh after a confirmed write prompts a reload. The client does not replay the mutation.
 
-This change is frontend-only. AsyncStorage remains the running workspace service. No backend requests, account creation, Google OAuth or email delivery occur in preview mode. Credentials are discarded. Legacy storage collections are retained without routes or controls so existing snapshots are not destructively migrated.
-
-## Ready-to-use client boundaries
-
-- `src/services/api.js`: `/api/v1`, JSON requests, plain object/array responses, 204 -> null, cookie credentials, abort signals and status-preserving errors. Mutations are not automatically retried.
-- `src/services/endpoints.js`: only routes present in StoryOn's current router; no invented bootstrap, changes, refresh, reset-password, AI, Desk, export or publishing endpoints.
-- `src/services/backend.js`: `createBackendClient({ origin, getHeaders })`, `call(operation, { params, body, query, signal })`. Origin must be http(s) with no path, credentials, query or fragment.
-- `src/services/resourceContracts.js`: creation payload allowlists, response adapters and `createResourceService(api)` for lists, creation, description/status updates, deletion, comments, subtasks, pages, notifications and analytics.
-- `src/services/account.js`: preview service and `createAccountService(api)` for register/login/me/providers/logout. Passwords and cookies are never placed in AsyncStorage.
-- `WorkspaceProvider`: injectable workspace and account services. Local writes wait for persistence before updating the UI and block overlapping saves.
-
-```js
-const api = createBackendClient({ origin: 'https://your-api-host.example' });
-const resources = createResourceService(api);
-const account = createAccountService(api);
-// Construct the authenticated workspace adapter at integration time.
-// Do not inject the raw resource service as a WorkspaceProvider workspace service.
-```
-
-## Implemented server routes
-
-| Feature | Routes relative to /api/v1 |
+| Resource | Contract |
 | --- | --- |
-| Account | POST /auth/register, /auth/login, /auth/logout; GET /auth/me, /auth/providers |
-| Google (browser flow) | GET /auth/google/start, /auth/google/callback |
-| Projects | GET/POST /projects |
-| Work items | GET/POST /work-items; PATCH/DELETE /work-items/:id; PATCH /work-items/:id/status |
-| Collaboration | GET/POST /work-items/:id/comments; GET/POST /work-items/:id/subtasks; PATCH /subtasks/:id |
-| Team | GET/POST /team/members; PATCH/DELETE /team/members/:id |
-| Cycles | GET/POST /cycles; PATCH /cycles/:id |
-| Modules | GET/POST /modules |
-| Pages | GET/POST /pages; PATCH/DELETE /pages/:id |
-| Milestones/initiatives | GET/POST /milestones; GET/POST /initiatives |
-| Analytics | GET /analytics |
-| Notifications | GET /notifications; POST /notifications/:id/read, /notifications/read-all |
+| Project | Generate a project key, confirm deletion and reload dependent records. The server cascades deletion to work items, cycles, modules and milestones. |
+| Work item | Send `project_id`, `item_type`, `assignee_id`, `cycle_id`, `module_id` and `due_date` on creation. An empty estimate maps to null. Updates use `type`. Use the dedicated status endpoint for moves. |
+| Planning | Use project and member IDs. Cycle and module lists return display dates. Preserve those labels and server totals. Cycle reads omit the goal, so an untouched goal is omitted on update. |
+| Page | Prefer the complete `body` over the abbreviated preview. Create with a free-text category. Updates send title and body. |
+| Team | Add a registered account by email and role. Roles are admin, member and viewer. Active owner/admin controls depend on matching the authenticated ID to the member list. Owner rows cannot be removed or reassigned. |
+| Analytics | Use server totals for the dashboard and project progress. The work-item list is capped at 1,000 records. |
 
-Only actions exposed by the current StoryOn frontend are shown in the mobile UI; the catalogue also records existing server capabilities for later integration.
+## Server limitations
 
-## Field mappings
+- The server returns an assignee name without an assignee ID on work-item reads. Name-based filters can include same-name members. Selections for new assignments use IDs.
+- Work-item reads omit cycle and module IDs. Cycle totals are available, but membership of individual work items cannot be inferred. Display dates without years cannot support reliable countdowns.
+- An existing deadline or estimate can be replaced. The current update query keeps its old value on null.
+- **Multi-workspace administration needs review before rollout.** In the Rust project and workspace modules, read queries and admin queries order memberships differently. A user with multiple memberships can have a different administrative target from the displayed workspace. The mobile client cannot select the target workspace through the current API. Verify that the server resolves the active workspace consistently before exercising admin writes with those accounts.
 
-- Work-item `project` -> `project_id`, `assignee` -> `assignee_id`, `due` -> `due_date`, `cycleId` -> `cycle_id`, `moduleId` -> `module_id`. Server `type` is retained. Optional links/dates use null. Local-only history, attachments, custom values and release IDs are excluded.
-- Planning uses `project_id`, `start_date`, `end_date`, `lead_id` / `owner_id`, `project_ids` and `target_date`.
-- Pages write `body` from the mobile editor's `preview`; reads prefer full `body` over a truncated `preview`.
-- Comments use `{ body }`; subtasks use `{ title }` and `{ completed }` rather than whole local arrays.
-- Member creation sends `{ email, role }`, with role member/viewer/admin. The server resolves the existing account and enforces access.
-- Name-based legacy selections resolve only when exactly one matching ID exists. Ambiguous/missing references fail rather than selecting an arbitrary account/project. Preserve stable server IDs when replacing the demo data.
-
-## Later integration work
-
-1. Restore the authenticated session with `/auth/me`; start with no authenticated user, not the preview identity. Coordinate login/logout with replacement/clearing of workspace state and caches. The preview sign-out gate is not an authorization boundary.
-2. Implement `loadWorkspace()` and `commit(current, change)` with the resource service. A successful commit must return the canonical updated view model; do not post a whole device snapshot. Use dedicated comment/subtask endpoints, load item details on entry, and retain server IDs for updates. Handle partial success by refetching the affected resource, not retrying a create blindly.
-3. Use server analytics for live metrics. Current cycle/module read responses contain display dates, and item responses omit several editable link IDs and timestamps. Do not invent ISO dates or identifiers from those display strings; preserve read-only projections or extend the backend response contract during integration.
-4. Validate native cookie persistence, HTTPS/CORS and session expiry on Android/iOS. Browser OAuth redirect routes alone are not a native OAuth integration; keep the Google action disabled until a secure native callback flow is supplied.
-5. Treat API authorization as authoritative. Surface 401/403/409/422/429 responses and load/retry states. The local workspace is for frontend review and does not enforce production roles.
-
-No production connection is enabled by an environment variable alone. Existing device snapshots use `guildboard:demo:v1`, schema 4; keep live session data separate from that demo store.
+See [endpoint coverage](ENDPOINT_COVERAGE.md) for the operation inventory.

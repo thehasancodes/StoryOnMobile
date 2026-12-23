@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { useWorkspace } from '../../workspace/Workspace';
+import { back, edit, openItem } from '../../navigation/navigation';
+import { statuses, planningLinks, transition } from '../../workspace/model';
+import Screen from '../../components/layout/Screen';
+import DeleteButton from '../../components/common/DeleteButton';
+import Panel from '../../components/common/Panel';
+import { Button, Choices, Field, Tile, Toggle } from '../../components/common/Controls';
+import { ui as s } from '../../styles/ui';
+
+export default function Item() {
+  const { itemId } = useLocalSearchParams();
+  return <ItemDetail key={String(itemId)} id={itemId} />;
+}
+
+function ItemDetail({ id }) {
+  const { data, save, loadItemDetails, remote } = useWorkspace();
+  const [detailState, setDetailState] = useState(remote ? 'loading' : 'ready');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!remote) return;
+    let active = true;
+    loadItemDetails(id).then(() => { if (active) setDetailState('ready'); })
+      .catch(() => { if (active) setDetailState('failed'); });
+    return () => { active = false; };
+  }, [id, remote, loadItemDetails, attempt]);
+  const [tab, setTab] = useState('Overview');
+  const [draft, setDraft] = useState('');
+  const item = data.items.find(i => i.id === id);
+  const [description, setDescription] = useState(item?.description || '');
+  if (detailState !== 'ready') return <Screen title="Work item"><Text style={s.muted}>{detailState === 'loading' ? 'Loading discussion and subtasks...' : 'Could not load this work item.'}</Text>
+    {detailState === 'failed' && <Button onPress={() => { setDetailState('loading'); setAttempt(value => value + 1); }}>Retry</Button>}</Screen>;
+  if (!item) return <Screen title="Work item"><Text style={s.muted}>Work item unavailable.</Text></Screen>;
+  const { subtasks, comments } = item;
+  const update = values => save('items', values, id);
+  const discussion = tab === 'Discussion';
+
+  async function add() {
+    const text = draft.trim();
+    if (!text) return;
+    const change = discussion ? { comments: [...comments, { text }] }
+      : { subtasks: [...subtasks, { title: text, done: false }] };
+    if (await update(change)) setDraft('');
+  }
+  return <Screen title={item.id}>
+    <Text style={s.tag}>{item.type} · {item.priority} priority · {item.estimate ?? '—'} points</Text>
+    <Text style={s.title}>{item.title}</Text>
+    <Button onPress={() => edit('items', { id })}>Edit work item</Button>
+    <Choices label="Move through workflow" options={statuses} value={item.status}
+      onChange={status => { if (status !== item.status) update(transition(item, status)); }} />
+    <Choices options={['Overview', ['Discussion', comments.length ? 'Discussion (' + comments.length + ')' : 'Discussion'], 'Relations']} value={tab} onChange={v => { setTab(v); setDraft(''); }} />
+    {tab === 'Overview' && <>
+      <Panel title={data.projects.find(p => p.id === item.project)?.name}>
+        <View style={s.space}>
+          <Field label="Description" value={description} onChange={setDescription} multiline />
+          <Button onPress={() => update({ description: description.trim() })}>Save description</Button>
+          {Object.entries(planningLinks).filter(([field]) => Object.hasOwn(item, field)).map(([field, collection]) => <Text key={field} style={s.muted}>
+            {collection.slice(0, -1)}: {data[collection].find(row => row.id === item[field])?.name || 'Unassigned'}
+          </Text>)}
+          <Text style={s.muted}>{item.assignee} · {item.due || 'No deadline'}</Text>
+          {!!item.labels.length && <Text style={s.label}>{item.labels.join(' · ')}</Text>}
+        </View>
+      </Panel>
+      <Text style={s.heading}>Subtasks · {subtasks.filter(t => t.done).length}/{subtasks.length}</Text>
+      {!subtasks.length && <Text style={s.muted}>No subtasks yet.</Text>}
+      {subtasks.map((t, i) => <View key={t.id ?? i} style={s.space}><Toggle label={t.title} value={t.done}
+        onChange={done => update({ subtasks: subtasks.map((row, n) => i === n ? { ...row, done } : row) })} />
+      </View>)}
+    </>}
+    {discussion && <>
+      {!comments.length && <Text style={s.muted}>No comments yet. Start the conversation.</Text>}
+      {comments.map((c, i) => <Tile key={c.id ?? i} title={(c.author || 'You') + ' - ' + c.at} note={c.text} />)}
+    </>}
+    {tab === 'Relations' ? <>
+      {data.items.filter(candidate => candidate.id !== id).slice(0, 3).map(candidate =>
+        <Tile key={candidate.id} title={candidate.title} note={candidate.id + ' · ' + candidate.status + ' · Same workspace'} onPress={() => openItem(candidate.id)} />)}
+      {data.items.length < 2 && <Text style={s.muted}>No related work items yet.</Text>}
+    </> : <>
+      <Field label={discussion ? 'Write a comment' : 'Add a subtask'} multiline={discussion} value={draft} onChange={setDraft} />
+      <Button disabled={!draft.trim()} onPress={add}>{discussion ? 'Comment' : 'Add subtask'}</Button>
+    </>}
+    <DeleteButton resource="items" record={item} onDeleted={back} />
+  </Screen>;
+}
