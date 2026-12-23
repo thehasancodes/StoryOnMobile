@@ -23,7 +23,7 @@ export const CalendarPanel = StyleSheet.create({
 // MembersPanel
 export const MembersPanel = StyleSheet.create({
   emoji: { fontSize: 19 },
-  info: { flex: 1, minWidth: 0 },
+  info: { flex: 1, minWidth: 0, gap: 5 },
   button: { paddingVertical: 9, paddingHorizontal: 10 },
   buttonText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
   list: { gap: 7 },
@@ -59,10 +59,11 @@ export const ProjectCard = StyleSheet.create({
 export const StatsRow = StyleSheet.create({
   flex: { flex: 1 },
   emoji: { fontSize: 16 },
-  row: { flexDirection: 'row', gap: 6 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stat: { flexGrow: 1, flexBasis: 145, minWidth: 0 },
   card: { minHeight: 94, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 5 },
   label: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 0.3, color: colors.ink, opacity: 0.78 },
-  number: { fontFamily: fonts.bold, fontSize: 29, lineHeight: 34, color: colors.ink, marginTop: 4 },
+  number: { fontFamily: fonts.bold, fontSize: 27, color: colors.ink, marginTop: 4 },
   note: { fontFamily: fonts.semi, fontSize: 10, color: colors.ink, opacity: 0.75 },
   icon: { width: 33, height: 33, alignItems: 'center', justifyContent: 'center' },
 });

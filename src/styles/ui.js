@@ -29,8 +29,6 @@ export const ui = StyleSheet.create({
   pressed: { opacity: 0.62 },
   // Lists, board columns and charts
   tile: { ...border, padding: 12, backgroundColor: c.cream, borderColor: c.line, gap: 6 },
-  lane: { width: 265, gap: 10, padding: 10, borderRadius: 15, borderWidth: 2, borderColor: c.ink, backgroundColor: c.paper },
-  lanes: { gap: 12, alignItems: 'flex-start', paddingBottom: 8 },
   track: { borderRadius: 8, backgroundColor: c.line, height: 10, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 8 },
 });

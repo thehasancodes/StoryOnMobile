@@ -8,7 +8,7 @@ import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
 import { Fredoka_700Bold } from '@expo-google-fonts/fredoka/700Bold';
 import { MedievalSharp_400Regular } from '@expo-google-fonts/medievalsharp/400Regular';
 import { ui as s } from '../styles/ui';
-import { WorkspaceProvider } from '../Workspace';
+import { WorkspaceProvider } from '../workspace/Workspace';
 
 export default function Layout() {
   const [loaded, error] = useFonts({
