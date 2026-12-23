@@ -27,11 +27,18 @@ export const MembersPanel = StyleSheet.create({
   button: { paddingVertical: 9, paddingHorizontal: 10 },
   buttonText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
   list: { gap: 7 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 9, borderWidth: 1.5, borderColor: colors.line, borderRadius: 10, backgroundColor: '#fffdf8' },
+  card: { position: 'relative', gap: 8, padding: 9, borderWidth: 1.8, borderColor: colors.ink, borderRadius: 13, backgroundColor: '#fffdf8' },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   avatar: { width: 36, height: 36, borderRadius: 9, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   name: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink },
   sub: { fontFamily: fonts.regular, fontSize: 11, color: colors.muted },
-  status: { width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: colors.ink },
+  removeButton: { paddingVertical: 6, paddingHorizontal: 8 },
+  removeText: { fontFamily: fonts.semi, fontSize: 10, color: colors.ink },
+  roles: { flexDirection: 'row', padding: 3, borderWidth: 1.3, borderColor: colors.line, borderRadius: 9, backgroundColor: '#fff9e9' },
+  role: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 25, borderRadius: 6 },
+  selectedRole: { backgroundColor: colors.mint, borderWidth: 1.5, borderColor: colors.ink },
+  roleText: { fontFamily: fonts.semi, fontSize: 10, color: colors.ink },
+  selectedRoleText: { fontFamily: fonts.bold },
 });
 
 // ProjectCard

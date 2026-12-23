@@ -1,26 +1,42 @@
 import { MembersPanel as styles } from '../styles/dashboard';
 import React from 'react';
-import { View, Text } from 'react-native';
+import { Pressable, View, Text } from 'react-native';
 import NeoBox from './NeoBox';
 import Panel from './Panel';
-import { Button, Choices } from './Controls';
-import { colors, statusColor } from '../styles/theme';
+import { colors } from '../styles/theme';
+
+const roleOptions = ['admin', 'member', 'viewer'];
 
 function MemberCard({ member, onRemove, onRole }) {
   return (
     <View style={styles.card}>
-      <View style={[styles.avatar, { backgroundColor: colors[member.tone] || colors.peach }]}>
-        <Text style={styles.emoji}>{member.avatar}</Text>
+      <View style={styles.topRow}>
+        <View style={[styles.avatar, { backgroundColor: colors[member.tone] || colors.peach }]}>
+          <Text style={styles.emoji}>{member.avatar}</Text>
+        </View>
+        <View style={styles.info}>
+          <Text style={styles.name} numberOfLines={1}>{member.name}</Text>
+          <Text style={styles.sub} numberOfLines={1}>{member.role} · {member.online ? 'Active now' : member.status}</Text>
+        </View>
+        {onRemove && member.role !== 'owner' && (
+          <NeoBox offset={1} radius={9} borderWidth={1.3} backgroundColor={colors.cream}
+            onPress={() => onRemove(member)} contentStyle={styles.removeButton}>
+            <Text style={styles.removeText}>♧ Remove</Text>
+          </NeoBox>
+        )}
       </View>
-      <View style={styles.info}>
-        <Text style={styles.name} numberOfLines={1}>{member.name}</Text>
-        <Text style={styles.sub} numberOfLines={1}>{member.role} · {member.status}</Text>
-        {!!member.email && <Text style={styles.sub}>{member.email}</Text>}
-        {onRole && member.role !== 'owner' && <Choices label="Role" options={['admin', 'member', 'viewer']} value={member.role} onChange={role => onRole(member, role)} />}
-      </View>
-      {onRemove && member.role !== 'owner' && <Button onPress={() => onRemove(member)}>Remove</Button>}
-      <View accessibilityLabel={member.status}
-        style={[styles.status, { backgroundColor: statusColor[member.status] || colors.muted }]} />
+      {!!onRole && member.role !== 'owner' && (
+        <View style={styles.roles} accessibilityRole="radiogroup">
+          {roleOptions.map(role => (
+            <Pressable key={role} accessibilityRole="radio" accessibilityState={{ selected: member.role === role }}
+              onPress={() => onRole(member, role)} style={[styles.role, member.role === role && styles.selectedRole]}>
+              <Text style={[styles.roleText, member.role === role && styles.selectedRoleText]}>
+                {role[0].toUpperCase() + role.slice(1)}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
