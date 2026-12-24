@@ -36,7 +36,7 @@ test('transport uses cookie credentials and plain StoryOn responses, preserves e
   const responses = [Response.json([{ id: 'project' }]), Response.json({ error: 'Authentication required' }, { status: 401 }),
     new Response(null, { status: 204 }), new Response('invalid')];
   const fetch = t.mock.method(globalThis, 'fetch', async () => responses.shift());
-  const api = createBackendClient({ origin: 'https://example.invalid' });
+  const api = createBackendClient({ origin: 'https://example.invalid', development: true });
   assert.deepEqual(await api.call('listProjects'), [{ id: 'project' }]);
   const [url, options] = fetch.mock.calls[0].arguments;
   assert.equal(url, 'https://example.invalid/api/v1/projects');
@@ -62,13 +62,15 @@ test('creation maps supported fields and refuses ambiguous IDs without sending l
   assert.throws(() => createPayload('items', { ...item, assignee: 'Missing' }, data));
   assert.throws(() => createPayload('desk', {}, data));
   assert.deepEqual(createPayload('pages', { title: 'Page', preview: 'Full body', category: 'Wiki' }, data), { title: 'Page', body: 'Full body', category: 'Wiki' });
-  assert.equal(fromApi('pages', { id: 'p', preview: 'Truncated', body: 'Full body' }).preview, 'Full body');
+  assert.equal(fromApi('pages', { id: 'p', title: 'Page', preview: 'Truncated', body: 'Full body' }).preview, 'Full body');
 });
 
 test('resource services use dedicated collaboration and mutation contracts', async () => {
   const calls = [];
   const api = { async call(name, options) {
     calls.push({ name, options });
+    if (name === 'updateSubtask') return { id: 's', title: 'Task', completed: false };
+    if (name === 'createComment') return { id: 'c2', body: 'Ready' };
     if (name === 'listComments') return [{ id: 'c', body: 'Hello', author: 'Alice', created_at: '2026-12-21' }];
     if (name === 'listSubtasks') return [{ id: 's', title: 'Task', completed: true }];
     return {};
@@ -83,10 +85,6 @@ test('resource services use dedicated collaboration and mutation contracts', asy
   assert.deepEqual(calls.at(-1).options.body, { completed: false });
   await service.readNotification('*');
   assert.equal(calls.at(-1).name, 'readAllNotifications');
-  await service.deleteItem('WEB-1');
-  assert.equal(calls.at(-1).name, 'deleteItem');
-  await service.deleteMember('member');
-  assert.equal(calls.at(-1).name, 'deleteMember');
   await createAccountService(api).authenticate(true, { email: 'sample@example.com', display_name: 'Sample', password: 'sample-only-password' });
   assert.equal(calls.at(-1).name, 'postAuthRegister');
   assert.equal(calls.at(-1).options.body.display_name, 'Sample');
@@ -104,4 +102,18 @@ test('API transport preserves metadata and rejects forbidden or malformed respon
   await assert.rejects(call, { status: 200 });
   assert.equal(await call(), null);
   assert.equal(fetch.mock.callCount(), 4);
+});
+
+test('aborting a read forwards cancellation to fetch and removes its listener', async t => {
+  const controller = new AbortController();
+  const remove = t.mock.method(controller.signal, 'removeEventListener');
+  t.mock.method(globalThis, 'fetch', (_, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(Error('cancelled')));
+  }));
+  const client = createBackendClient({ origin: 'https://api.storyon.net' });
+  const pending = client.call('listItems', { signal: controller.signal });
+  await Promise.resolve();
+  controller.abort();
+  await assert.rejects(pending, /cancelled/);
+  assert.equal(remove.mock.callCount(), 1);
 });

@@ -5,18 +5,28 @@ export function dateKey(date) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, '0')).join('-');
 }
 
-export function dueLabel(value) {
-  if (!value) return 'No deadline';
-  const today = new Date();
-  if (value === dateKey(today)) return 'Today';
-  today.setDate(today.getDate() + 1);
-  if (value === dateKey(today)) return 'Tomorrow';
-  return new Date(value + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+function deadlineLabels(today) {
+  const tomorrow = new Date(today + 'T12:00:00');
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const labels = new Map([[today, 'Today'], [dateKey(tomorrow), 'Tomorrow']]);
+  let formatter;
+  return value => {
+    if (!value) return 'No deadline';
+    if (!labels.has(value)) {
+      const date = new Date(value + 'T12:00:00');
+      if (!Number.isFinite(date.getTime())) return 'No deadline';
+      formatter ??= new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+      labels.set(value, formatter.format(date));
+    }
+    return labels.get(value);
+  };
 }
 
 // One projection for project cards, the dashboard, analytics and quest rows.
-export function summarize({ items, projects, members, analytics = undefined }) {
-  const groups = new Map(projects.map(p => [p.id, { ...p, quests: 0, done: 0, owners: new Set() }]));
+export function summarize({ items, projects, members, analytics = undefined }, today = dateKey(new Date())) {
+  const dueLabel = deadlineLabels(today);
+  const byOwner = new Map();
+  const groups = new Map(projects.map(p => [p.id, { ...p, quests: 0, done: 0, avatars: [] }]));
   let completed = 0;
   const tasks = items.map(item => {
     const project = groups.get(item.project);
@@ -25,11 +35,18 @@ export function summarize({ items, projects, members, analytics = undefined }) {
     if (project) {
       project.quests++;
       if (done) project.done++;
-      project.owners.add(item.assignee);
+      if (!byOwner.has(item.assignee)) byOwner.set(item.assignee, new Set());
+      byOwner.get(item.assignee).add(project);
     }
-    return { ...item, done, projectKey: project?.key, tone: item.priority.toLowerCase(),
-      meta: [project?.name, dueLabel(item.due)].filter(Boolean).join(' · ') };
+    const deadline = dueLabel(item.due);
+    return { ...item, done, deadline, projectKey: project?.key, projectName: project?.name, tone: item.priority.toLowerCase(),
+      meta: [project?.name, deadline].filter(Boolean).join(' · ') };
   });
+  for (const member of members) {
+    const owned = byOwner.get(member.name);
+    if (!owned) continue;
+    for (const project of owned) if (project.avatars.length < 3) project.avatars.push(member.avatar);
+  }
   // StoryOn caps work-items at 1,000. Use the full workspace and project totals.
   const metrics = new Map(analytics?.projects.map(row => [row.id, row]));
   const campaigns = Array.from(groups.values(), p => {
@@ -39,21 +56,18 @@ export function summarize({ items, projects, members, analytics = undefined }) {
     return {
       ...p, quests, done, completed: done + ' of ' + quests + ' completed',
       progress: metric?.progress ?? p.progress ?? (quests ? Math.round(100 * done / quests) : 0),
-      avatars: members.filter(m => p.owners.has(m.name)).slice(0, 3).map(m => m.avatar),
     };
   });
   return { tasks, campaigns, completed: analytics?.completed ?? completed, remaining: analytics?.active ?? items.length - completed };
 }
 
-export function matches(item, rules, projects) {
-  return rules.every(({ field, operator, value }) => {
-    const raw = field === 'project' ? projects.find(p => p.id === item.project)?.name : item[field];
-    const target = value.trim().toLowerCase();
-    const fields = [raw].flat().map(v => String(v ?? '').toLowerCase());
-    if (operator === 'is empty') return !fields.some(Boolean);
-    if (operator === 'contains') return fields.some(v => v.includes(target));
-    return operator === 'is' ? fields.includes(target) : !fields.includes(target);
-  });
+export function firstMatching(items, limit, matches) {
+  const rows = [];
+  for (const item of items) {
+    if (matches(item)) rows.push(item);
+    if (rows.length === limit) break;
+  }
+  return rows;
 }
 
 export function transition(item, status) {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dropLane, groupedWork, laneStep, laneWidth, searchCommands } from '../../src/utils/workFeatures.js';
+import { firstMatching, summarize } from '../../src/workspace/model.js';
 import { sections, slug } from '../../src/navigation/menu.js';
 import { workspaceFixture } from '../fixtures/workspace.js';
 
@@ -24,4 +25,24 @@ test('drag targets follow horizontal scrolling and exclude gutters and outside r
   assert.equal(lane(16, 40, 2 * laneStep), 2);
   assert.equal(lane(300, 40, 2 * laneStep), 3);
   for (const [x, y] of [[-1, 40], [360, 40], [10, -1], [5, 480]]) assert.equal(lane(x, y), -1);
+});
+
+test('same-name project IDs stay separate and avatars use member order without retaining sets', () => {
+  const data = workspaceFixture();
+  data.projects[1].name = data.projects[0].name;
+  data.members = ['A', 'B', 'C', 'D'].map(avatar => ({ name: 'Alex', avatar }));
+  const { tasks, campaigns } = summarize(data, '2026-12-31');
+  const rows = groupedWork(tasks, 'Project', data.projects);
+  assert.equal(rows.filter(row => row.heading).length, 2);
+  assert.deepEqual(campaigns[0].avatars, ['A', 'B', 'C']);
+  assert.equal(Object.hasOwn(campaigns[0], 'owners'), false);
+  assert.equal(tasks[0].deadline, 'Tomorrow');
+  assert.equal(summarize(data, '2027-01-01').tasks[0].deadline, 'Today');
+});
+
+test('bounded previews stop after enough matches', () => {
+  let visits = 0;
+  const result = firstMatching([0, 1, 2, 3, 4], 2, n => { visits++; return n > 0; });
+  assert.deepEqual(result, [1, 2]);
+  assert.equal(visits, 3);
 });

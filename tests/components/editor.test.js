@@ -93,3 +93,15 @@ test('Markdown formatting respects selection and renderer only creates http link
   assert.equal(inlineMarkdown('**bold**')[0].text, 'bold');
   assert.equal(markdownBlocks('## Title\n```\n**literal**\n```')[1].code, true);
 });
+
+test('page and existing item editors do not traverse unrelated member or planning options', () => {
+  const data = { get members() { throw Error('unused options'); } };
+  assert.deepEqual(editorOptions('pages', data, []), {});
+  assert.equal(editorOptions('items', data, [], null, true).priority[0], 'High');
+});
+
+test('project key generation preserves the first free suffix under collisions', () => {
+  const projects = [{ key: 'APP' }, { key: 'APP1' }, { key: 'APP3' }];
+  const result = prepareEditorValues('projects', { name: 'App' }, null, { projects });
+  assert.equal(result.values.key, 'APP2');
+});

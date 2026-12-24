@@ -1,20 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
-import { useToast } from './hooks';
-import { commitLatest, configureWorkspace, restoreSession, workspaceErrorMessage } from './session';
+import { useToday } from './hooks';
+import { withoutClosedDetails, loadDetails, commitLatest, configureWorkspace, restoreSession, workspaceErrorMessage } from './session';
 import { canManageWorkspace } from '../services/api/account';
 import { summarize } from './model';
 import { ui as s } from '../styles/ui';
 import { Button } from '../components/common/Controls';
 import Toast from '../components/common/Toast';
-import { emptyWorkspace } from '../services/api/remoteWorkspace';
+import { emptyWorkspace, mergeItemDetails } from '../services/api/remoteWorkspace';
 
 const apiOrigin = process.env.EXPO_PUBLIC_API_ORIGIN?.trim();
-// Never switch a configured server (including a failed connection) to sample data.
-const configured = typeof __DEV__ !== 'undefined' && __DEV__ && !apiOrigin
-  ? require('../services/preview/previewWorkspace').createPreviewWorkspace()
-  : configureWorkspace(apiOrigin);
+const configured = configureWorkspace(apiOrigin, typeof __DEV__ !== 'undefined' && __DEV__);
 const Workspace = createContext(null);
 export const useWorkspace = () => useContext(Workspace);
 
@@ -55,45 +52,89 @@ function ConnectedWorkspace({ service, accountService, children }) {
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   const [providers, setProviders] = useState({ google: false });
+  const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
+  const reading = useRef(null);
+  const recovery = useRef(null);
+  const cancelRead = useCallback(() => {
+    reading.current?.abort();
+    reading.current = null;
+    setRefreshing(false);
+  }, []);
   const dataRef = useRef(null);
-  const toast = useToast();
-  const notify = toast.notify;
+  const requests = useRef(new Map());
+  const owners = useRef(new Map());
+  const retainDetails = useCallback(id => {
+    const counts = owners.current;
+    counts.set(id, (counts.get(id) || 0) + 1);
+    return () => {
+      if (!counts.has(id)) return;
+      if (counts.get(id) > 1) {
+        counts.set(id, counts.get(id) - 1);
+        return;
+      }
+      counts.delete(id);
+      requests.current.get(id)?.controller.abort();
+      requests.current.delete(id);
+      if (!dataRef.current?.session) return;
+      const next = withoutClosedDetails(dataRef.current, counts);
+      if (next !== dataRef.current) {
+        dataRef.current = next;
+        setData(next);
+      }
+    };
+  }, []);
+  const toast = useRef(null);
+  const notify = useCallback(message => toast.current?.(message), []);
   const { items, projects, members, analytics } = data || {};
-  const summary = useMemo(() => items && summarize({ items, projects, members, analytics }), [items, projects, members, analytics]);
+  const today = useToday();
+  const summary = useMemo(() => items && summarize({ items, projects, members, analytics }, today), [items, projects, members, analytics, today]);
   const canManage = canManageWorkspace(user, members || []);
 
   const clearSession = useCallback(() => {
+    cancelRead();
+    recovery.current = null;
+    for (const request of requests.current.values()) request.controller.abort();
+    requests.current.clear();
+    owners.current.clear();
     dataRef.current = emptyWorkspace();
     notify('');
     setUser(null);
     setData(dataRef.current);
-  }, [notify]);
+  }, [notify, cancelRead]);
 
   useEffect(() => {
-    let stale = false;
-    restoreSession(accountService, service, pendingLogin.current).then(session => {
-      if (stale) return;
+    const controller = new AbortController();
+    restoreSession(accountService, service, pendingLogin.current, controller.signal).then(session => {
+      if (controller.signal.aborted) return;
       if (!session && pendingLogin.current) setAuthNotice('StoryOn could not restore the session. Check that the API accepts cookies on this device, then sign in again.');
       pendingLogin.current = null;
       if (!session) return clearSession();
+      session.data.session = Symbol();
       dataRef.current = session.data;
       setData(session.data);
       setUser(session.user);
-    }).catch(() => { if (!stale) setFailed(true); });
-    return () => { stale = true; };
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
   }, [attempt, service, accountService, clearSession]);
 
   useEffect(() => {
+    if (Platform.OS !== 'web') return;
     let active = true;
     accountService.getProviders().then(value => { if (active) setProviders({ google: value?.google === true }); }).catch(() => {});
     return () => { active = false; };
   }, [accountService]);
 
   async function save(resource, values, id = null, message = '', operation = 'save') {
-    if (!user || !dataRef.current) return false;
+    if (!user || !dataRef.current?.session || data?.session !== dataRef.current.session) return false;
     if (busy.current) {
-      toast.notify('Wait for the current request to finish.');
+      notify('Wait for the current request to finish.');
+      return false;
+    }
+    if (recovery.current) {
+      Alert.alert('Refresh needed', 'Reload the saved change before making another edit.', [
+        { text: 'Cancel' }, { text: 'Refresh', onPress: () => refresh() },
+      ]);
       return false;
     }
     const adminOnly = resource === 'members' || (operation === 'delete' && ['projects', 'items'].includes(resource));
@@ -101,24 +142,30 @@ function ConnectedWorkspace({ service, accountService, children }) {
       Alert.alert('Permission required', 'Only workspace owners and admins can do this.');
       return false;
     }
+    cancelRead();
+    const session = dataRef.current.session;
     busy.current = true;
     try {
       const next = await commitLatest(dataRef, service.commit, { resource, id, values, operation });
-      setData(next);
-      toast.notify(message || 'Saved.');
+      if (!next) return false;
+      if (resource === 'items' && id) dataRef.current = withoutClosedDetails(next, owners.current);
+      setData(dataRef.current);
+      notify(message || 'Saved.');
       return true;
     } catch (error) {
-      if (error.status === 401) clearSession();
+      if (dataRef.current?.session !== session) return false;
+      if ([401, 403].includes(error.status) || (error.mutationCommitted && resource === 'members' && id === user.id)) {
+        clearSession();
+        return false;
+      }
       if (error.mutationCommitted) {
-        if (error.status !== 401) {
-          dataRef.current = null;
-          setData(null);
-          setFailed(true);
-        }
-        Alert.alert('Change saved', 'Reload the workspace before continuing.');
+        recovery.current = error.change;
+        Alert.alert('Change saved', 'The latest data could not load. Refresh before editing again.', [
+          { text: 'Later' }, { text: 'Refresh', onPress: () => refresh() },
+        ]);
         return true;
       }
-      Alert.alert('Changes could not be saved', service.preview?.saveError ?? workspaceErrorMessage(error, true));
+      Alert.alert(error.outcomeUnknown ? 'Save not confirmed' : 'Changes could not be saved', workspaceErrorMessage(error, true));
       return false;
     } finally {
       busy.current = false;
@@ -126,18 +173,48 @@ function ConnectedWorkspace({ service, accountService, children }) {
   }
 
   const loadItemDetails = useCallback(async id => {
-    const snapshot = dataRef.current;
-    if (!user || !snapshot?.items.some(item => item.id === id)) return;
-    let details;
-    try { details = await service.itemDetails(id); }
-    catch (error) {
-      if (error.status === 401 && dataRef.current === snapshot && !busy.current) clearSession();
+    if (!user) return;
+    const session = dataRef.current?.session;
+    try {
+      const next = await loadDetails(dataRef, requests.current, service, id);
+      if (next && dataRef.current?.session === session) setData(dataRef.current);
+    } catch (error) {
+      if ([401, 403].includes(error.status) && dataRef.current?.session === session) clearSession();
       throw error;
     }
-    if (dataRef.current !== snapshot) throw Error('Workspace changed. Reload this item.');
-    dataRef.current = { ...snapshot, items: snapshot.items.map(item => item.id === id ? { ...item, ...details, detailsLoaded: true } : item) };
-    setData(dataRef.current);
   }, [service, user, clearSession]);
+
+  const refresh = useCallback(async (title = 'Home', automatic = false) => {
+    if (busy.current || !user || !dataRef.current?.session || (automatic && reading.current)) return;
+    const pending = recovery.current;
+    if (pending && automatic) return;
+    cancelRead();
+    const controller = new AbortController();
+    reading.current = controller;
+    if (!automatic) setRefreshing(true);
+    try {
+      const patch = pending
+        ? await service.reconcile(dataRef.current, pending, controller.signal)
+        : await service.refreshScreen(title, automatic, controller.signal);
+      if (controller.signal.aborted || !patch) return;
+      const current = dataRef.current;
+      if (patch.items) patch.items = mergeItemDetails(patch.items, current.items, pending?.id);
+      const next = { ...current, ...patch };
+      dataRef.current = pending?.resource === 'items' ? withoutClosedDetails(next, owners.current) : next;
+      recovery.current = null;
+      setData(dataRef.current);
+      if (!automatic) notify('Refreshed.');
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if ([401, 403].includes(error.status)) return clearSession();
+      notify('Could not refresh. Showing the last loaded workspace.');
+    } finally {
+      if (reading.current === controller) {
+        reading.current = null;
+        setRefreshing(false);
+      }
+    }
+  }, [user, service, clearSession, notify, cancelRead]);
 
   function reload() {
     if (busy.current) return;
@@ -151,35 +228,23 @@ function ConnectedWorkspace({ service, accountService, children }) {
     ? <ConnectionError service={service} onRetry={reload} />
     : <ActivityIndicator accessibilityLabel="Loading workspace" />}</View>;
 
-  async function refresh() {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      const session = await restoreSession(accountService, service);
-      if (!session) return clearSession();
-      dataRef.current = session.data;
-      setData(session.data);
-      setUser(session.user);
-      toast.notify('Workspace refreshed.');
-    } catch {
-      toast.notify('Could not refresh. Showing the last loaded workspace.');
-    } finally { busy.current = false; }
-  }
-
   async function authenticate(signup, values) {
-    if (busy.current) return;
+    if (busy.current) return false;
     busy.current = true;
     setAuthNotice('');
     try {
       const account = await accountService.authenticate(signup, values);
-      if (!account?.id) throw Error('Invalid account response');
+      if (typeof account?.id !== 'string' || !account.id.trim()) throw Object.assign(Error('Invalid account response'), { outcomeUnknown: signup });
+      if (signup) return true;
       pendingLogin.current = account.id;
     } finally { busy.current = false; }
     reload();
+    return true;
   }
   async function signOut() {
     if (busy.current) throw Error('Wait for your current change to finish.');
     busy.current = true;
+    cancelRead();
     try { await accountService.signOut(); }
     catch (error) {
       if (error.status !== 401) throw Error('Sign-out failed. Check your connection and try again.');
@@ -192,10 +257,10 @@ function ConnectedWorkspace({ service, accountService, children }) {
     if (!googleAvailable) throw Error('Google sign-in is not available on this device.');
     await Linking.openURL(apiOrigin.replace(/\/$/, '') + '/api/v1/auth/google/start');
   };
-  return <Workspace.Provider key={user?.id || 'signed-out'} value={{ data, summary, save, remove, user, canManage, authenticate, signOut, refresh,
-    loadItemDetails, googleAvailable, signInGoogle, authNotice, remote: service.remote,
-    preview: service.preview, notify: toast.notify }}>
+  return <Workspace.Provider key={user?.id || 'signed-out'} value={{ data, today, summary, save, remove, user, canManage, authenticate, signOut, refresh,
+    loadItemDetails, retainDetails, googleAvailable, signInGoogle, authNotice, remote: service.remote,
+    refreshing, notify }}>
     {children}
-    {user && <Toast message={toast.message} tick={toast.tick} />}
+    {user && <Toast ref={toast} />}
   </Workspace.Provider>;
 }

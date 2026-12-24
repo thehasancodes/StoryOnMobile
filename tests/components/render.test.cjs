@@ -15,6 +15,7 @@ const originalExtension = Module._extensions['.js'];
 let params = {};
 let workspace;
 let stateOverrides = new Map();
+const router = { push() {}, dismissTo() {}, canGoBack: () => true, back() {}, replace() {} };
 
 function host(name) {
   return function NativeMock({ children }) { return React.createElement('div', { 'data-native': name }, children); };
@@ -46,7 +47,7 @@ Module._load = function (name, parent, isMain) {
   if (name === 'react-native') return native;
   if (name === 'expo-linking') return native.Linking;
   if (/\/Workspace(?:\.js)?$/.test(name.replaceAll('\\', '/'))) return { useWorkspace: () => workspace };
-  if (name === 'expo-router') return { useLocalSearchParams: () => params, router: { push() {}, navigate() {}, dismissTo() {}, canGoBack: () => true, back() {}, replace() {} }, Redirect: host('Redirect') };
+  if (name === 'expo-router') return { useFocusEffect() {}, useLocalSearchParams: () => params, router, Redirect: host('Redirect') };
   if (name === 'react-native-safe-area-context') return { SafeAreaView: host('SafeAreaView'), useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) };
   return originalLoader.call(this, name, parent, isMain);
 };
@@ -61,12 +62,13 @@ Module._extensions['.js'] = function (module, filename) {
 const { workspaceFixture } = require('../fixtures/workspace.js');
 const { summarize } = require('../../src/workspace/model.js');
 const { sections, slug } = require('../../src/navigation/menu.js');
+const { edit, go, openItem, openPage } = require('../../src/navigation/navigation.js');
 const { forms } = require('../../src/utils/editor.js');
-const Section = require('../../src/app/[workspaceSection].js').default;
+const Section = require('../../src/app/workspaceSection.js').default;
 const Home = require('../../src/app/index.js').default;
-const Editor = require('../../src/app/edit/[entityType].js').default;
-const Item = require('../../src/app/item/[itemId].js').default;
-const Page = require('../../src/app/page/[pageId].js').default;
+const Editor = require('../../src/app/edit/createOrEditRecord.js').default;
+const Item = require('../../src/app/item/workItemDetails.js').default;
+const Page = require('../../src/app/page/wikiPageDetails.js').default;
 const { WorkspaceProvider } = originalLoader.call(Module, '../../src/workspace/Workspace.js', module, false);
 
 test('missing services gate routes behind API setup and never render a demo account', () => {
@@ -86,6 +88,30 @@ function render(Component) {
   assert.ok(!html.includes('data-native="Redirect"'), 'Known destination must not fall back to a redirect');
   return html;
 }
+
+test('named routes pass the selected section, record and filters as search parameters', t => {
+  reset();
+  const push = t.mock.method(router, 'push');
+  const item = workspace.data.items[1];
+  const page = workspace.data.pages[0];
+  go('Work items', { project: item.project });
+  openItem(item.id);
+  openPage(page.id);
+  edit('pages', { id: page.id });
+  const routes = push.mock.calls.map(call => call.arguments[0]);
+  assert.deepEqual(routes, [
+    { pathname: '/workspaceSection', params: { workspaceSection: 'work-items', project: item.project } },
+    { pathname: '/item/workItemDetails', params: { itemId: item.id } },
+    { pathname: '/page/wikiPageDetails', params: { pageId: page.id } },
+    { pathname: '/edit/createOrEditRecord', params: { entityType: 'pages', id: page.id } },
+  ]);
+  params = routes[1].params;
+  assert.ok(render(Item).includes(item.title));
+  params = routes[2].params;
+  assert.ok(render(Page).includes(page.title));
+  params = routes[3].params;
+  assert.match(render(Editor), /Edit page/);
+});
 
 test('all 14 destinations and additional item/page/search routes render', () => {
   reset();
@@ -131,9 +157,44 @@ test('removed editors and unsupported update routes cannot expose a form', () =>
 test('signed-out session gates workspace routes behind the account form', () => {
   reset(); workspace.user = null;
   const html = render(Home);
-  assert.ok(html.includes('Welcome to StoryOn'));
-  assert.ok(html.includes('Google sign-in unavailable'));
+  assert.match(html, /Guildboard/);
+  assert.match(html, /Guild Sanctuary/);
+  assert.match(html, /Welcome back, adventurer/);
+  assert.match(html, /Enter the guildhall →/);
+  assert.match(html, /guild rules and privacy policy/);
+  assert.doesNotMatch(html, /Google|Password reset|Display name/);
   assert.ok(!html.includes('Immediate quests'));
+});
+
+test('registration includes a display name and password guidance before submission', () => {
+  reset();
+  workspace.user = null;
+  stateOverrides.set('Sign in', 'Create account');
+  const html = render(Home);
+  assert.match(html, /Start your guild/);
+  assert.match(html, /Display name/);
+  assert.match(html, /12 to 128 characters/);
+  assert.match(html, /Create account →/);
+  assert.doesNotMatch(html, /Enter the guildhall|Open preview/);
+});
+
+test('auth notices appear above submit and Google is shown only when available', () => {
+  reset();
+  workspace.user = null;
+  workspace.authNotice = 'Please sign in again.';
+  workspace.googleAvailable = true;
+  const html = render(Home);
+  assert.match(html, /Please sign in again\..*Enter the guildhall →.*Continue with Google/);
+});
+
+test('signed-in profile keeps the account and logout action separate from registration', () => {
+  reset();
+  params = { workspaceSection: 'account' };
+  const html = render(Section);
+  assert.match(html, /Your account/);
+  assert.match(html, /guildmaster@example.com/);
+  assert.match(html, /Sign out/);
+  assert.doesNotMatch(html, /Create account|Enter the guildhall/);
 });
 
 test('item and page details do not expose removed publishing or attachment features', () => {
@@ -159,6 +220,67 @@ test('empty collections render on every destination', () => {
   }
 });
 
+test('team distinguishes active membership from presence and supports role changes at large text sizes', t => {
+  reset();
+  t.mock.method(native, 'useWindowDimensions', () => ({ width: 320, height: 640, fontScale: 1.5 }));
+  const presses = t.mock.method(native, 'Pressable');
+  const save = t.mock.method(workspace, 'save');
+  const member = workspace.data.members[0];
+  member.active_quests = 1;
+  params = { workspaceSection: 'team' };
+  const html = render(Section);
+  assert.match(html, /1 hero in your party/);
+  assert.match(html, /1 active work item</);
+  assert.match(html, /member · Active/);
+  assert.match(html, /1 member</);
+  assert.doesNotMatch(html, /online/i);
+  const radios = presses.mock.calls.map(c => c.arguments[0]).filter(p => p.accessibilityRole === 'radio');
+  assert.deepEqual(radios.map(r => r.accessibilityState.checked), [false, true, false]);
+  radios[2].onPress();
+  assert.deepEqual(save.mock.calls[0].arguments.slice(0, 3), ['members', { role: 'viewer' }, member.id]);
+  workspace.data.members.push({ ...member, id: 'other', status: 'invited' });
+  const multiple = render(Section);
+  assert.match(multiple, /2 heroes in your party/);
+  assert.match(multiple, /2 members</);
+  assert.match(multiple, /member · invited/);
+});
+
+test('compact header keeps navigation controls and the drawer shows the workspace without a level', t => {
+  reset();
+  const Drawer = require('../../src/components/layout/Drawer.js').default;
+  t.mock.method(native, 'useWindowDimensions', () => ({ width: 320, height: 640, fontScale: 2 }));
+  const presses = t.mock.method(native, 'Pressable');
+  const push = t.mock.method(router, 'push');
+  params = { workspaceSection: 'notifications' };
+  const html = render(Section);
+  assert.match(html, /Guildboard/);
+  assert.match(html, /Notifications/);
+  const buttons = presses.mock.calls.map(c => c.arguments[0]);
+  for (const label of ['Search workspace', 'New work item', 'Profile', 'View guild members, 1 member']) {
+    buttons.find(button => button.accessibilityLabel === label).onPress();
+  }
+  assert.deepEqual(push.mock.calls.map(call => call.arguments[0].params.workspaceSection || call.arguments[0].params.entityType),
+    ['search', 'items', 'account', 'team']);
+  const drawer = render(() => React.createElement(Drawer, { open: true, name: 'My workspace', onClose() {} }));
+  assert.match(drawer, /MY WORKSPACE/);
+  assert.doesNotMatch(drawer, /LEVEL 2/);
+});
+
+test('calendar keeps the full month and date selections accessible on a narrow display', t => {
+  const Calendar = require('../../src/components/planning/CalendarPanel.js').default;
+  t.mock.method(native, 'useWindowDimensions', () => ({ width: 320, height: 640, fontScale: 2 }));
+  const presses = t.mock.method(native, 'Pressable');
+  const onSelect = t.mock.fn();
+  render(() => React.createElement(Calendar, { initialDay: '2028-02-01', items: [{ due: '2028-02-29' }], onSelect }));
+  const controls = presses.mock.calls.map(c => c.arguments[0]);
+  const days = controls.filter(p => p.accessibilityLabel?.includes('2028'));
+  assert.equal(days.length, 29);
+  assert.equal(days[0].accessibilityState.selected, true);
+  assert.match(days[28].accessibilityLabel, /has scheduled work/);
+  days[28].onPress();
+  assert.equal(onSelect.mock.calls[0].arguments[0], '2028-02-29');
+});
+
 test('project, board, item and member controls follow the current workspace role', () => {
   reset();
   for (const authorized of [false, true]) {
@@ -177,12 +299,58 @@ test('project, board, item and member controls follow the current workspace role
   }
 });
 
+test('Immediate quests keeps the first four open rows, completes once per tap sequence and opens View all', async t => {
+  reset();
+  const item = workspace.data.items[0];
+  workspace.data.items.push({ ...item, id: 'WEB-9', title: 'Fifth open quest' });
+  workspace.summary = summarize(workspace.data);
+  const presses = t.mock.method(native, 'Pressable');
+  const save = t.mock.method(workspace, 'save');
+  const push = t.mock.method(router, 'push');
+  render(Home);
+  const controls = presses.mock.calls.map(call => call.arguments[0]);
+  const rows = controls.filter(control => control.accessibilityRole === 'checkbox');
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows.map(row => row.accessibilityLabel.split(',')[0]), ['Fix menu 1', 'Fix menu 2', 'Fix menu 1', 'Fix menu 2']);
+  await Promise.all([rows[0].onPress(), rows[0].onPress()]);
+  assert.equal(save.mock.callCount(), 1);
+  assert.deepEqual(save.mock.calls[0].arguments.slice(0, 3), ['items', { status: 'Done', previous: 'In Progress' }, item.id]);
+  assert.equal(push.mock.callCount(), 0);
+  controls.find(control => control.children?.props?.children === 'View all').onPress();
+  assert.deepEqual(push.mock.calls[0].arguments[0], { pathname: '/workspaceSection', params: { workspaceSection: 'work-items' } });
+});
+
+test('Immediate quests distinguishes deadlines, blocks completion during refresh and handles a cleared list', t => {
+  reset();
+  const { dateKey } = require('../../src/workspace/model.js');
+  const [first, second, , third, fourth] = workspace.data.items;
+  first.due = dateKey(new Date());
+  second.due = '2000-01-01';
+  third.due = '';
+  fourth.due = 'not a date';
+  workspace.refreshing = true;
+  workspace.summary = summarize(workspace.data);
+  const presses = t.mock.method(native, 'Pressable');
+  render(Home);
+  const rows = presses.mock.calls.map(call => call.arguments[0]).filter(control => control.accessibilityRole === 'checkbox');
+  assert.match(rows[0].accessibilityLabel, /Website Redesign, High, Due Today/);
+  assert.match(rows[1].accessibilityLabel, /Overdue/);
+  assert.match(rows[2].accessibilityLabel, /No deadline/);
+  assert.match(rows[3].accessibilityLabel, /No deadline/);
+  assert.ok(rows.every(row => row.disabled && row.accessibilityState.disabled));
+  for (const item of workspace.data.items) item.status = 'Done';
+  workspace.summary = summarize(workspace.data);
+  const html = render(Home);
+  assert.match(html, /No open quests to show/);
+  assert.doesNotMatch(html, /Tap a quest to complete it/);
+});
+
 test('dashboard and planning use server metrics without item-level links', () => {
   reset();
   workspace.data.cycles = [{ id: 'c', name: 'Sprint', status: 'Current', progress: 75, completed: 9, total: 12, dates: 'Dec 01 - Dec 15' }];
   workspace.data.members[0].active_quests = 6;
   const home = render(Home);
-  for (const value of ['Latest activity', '75%', '9 completed', '3 remaining', 'Create work item', 'Manage']) assert.ok(home.includes(value), value);
+  for (const value of ['Recently created work', '75%', '9 completed', '3 remaining', 'Create work item', 'Manage']) assert.ok(home.includes(value), value);
   assert.ok(!home.includes('Remove') && !home.includes('Add member'));
   params = { workspaceSection: 'team' };
   assert.match(render(Section), /6 active work items/);
@@ -198,7 +366,7 @@ test('dashboard and planning use server metrics without item-level links', () =>
   assert.match(render(Home), /No active cycle/);
 });
 
-test('only development builds without an API origin open an interactive preview', async t => {
+test('all builds require a valid API origin', async t => {
   const filename = require.resolve('../../src/workspace/Workspace.js');
   const original = require.cache[filename];
   const origin = process.env.EXPO_PUBLIC_API_ORIGIN;
@@ -216,31 +384,58 @@ test('only development builds without an API origin open an interactive preview'
     delete require.cache[filename];
     return originalLoader.call(Module, '../../src/workspace/Workspace.js', module, false).WorkspaceProvider;
   }
-  const previewFiles = () => Object.keys(require.cache).filter(pathname =>
-    pathname.startsWith(path.join(sourceRoot, 'services', 'preview') + path.sep));
   assert.match(render(load(false, '')), /Connect to StoryOn/);
+  assert.match(render(load(false, 'https://your-storyon-api.example')), /Connect to StoryOn/);
+  assert.match(render(load(false, 'http://api.storyon.net')), /Connect to StoryOn/);
   assert.match(render(load(true, 'bad-url')), /Connect to StoryOn/);
   assert.equal(load(true, 'https://example.invalid')({}).props.service.remote, true);
-  assert.deepEqual(previewFiles(), [], 'Live and unconfigured release builds must not import the preview');
-  const { service, accountService } = load(true, '')({}).props;
-  assert.ok(previewFiles().length);
-  assert.equal(service.remote, false);
-  const user = await accountService.getCurrentUser();
-  const data = await service.loadWorkspace();
+  assert.match(render(load(true, '')), /Connect to StoryOn/);
+});
+
+test('installed Router resolves all four historical route patterns to named screens on both native platforms', () => {
+  const { getRoutes } = require('expo-router/build/getRoutes');
+  const { plugins } = require('../../app.json').expo;
+  const { rewrites } = plugins.find(plugin => plugin[0] === 'expo-router')[1];
+  const root = path.join(sourceRoot, 'app');
+  const keys = fs.readdirSync(root, { recursive: true }).filter(file => file.endsWith('.js'))
+    .map(file => './' + file.split(path.sep).join('/'));
+  const context = Object.assign(file => ({ default: file }), { keys: () => keys.slice() });
+  for (const platform of ['android', 'ios']) {
+    const { children } = getRoutes(context, { platform, rewrites, preserveRedirectAndRewrites: true,
+      ignoreEntryPoints: true, skipGenerated: true });
+    for (const [route, destination] of [['[workspaceSection]', 'workspaceSection'], ['edit/[entityType]', 'edit/createOrEditRecord'],
+      ['item/[itemId]', 'item/workItemDetails'], ['page/[pageId]', 'page/wikiPageDetails']]) {
+      assert.ok(children.some(node => node.route === destination && node.type === 'route'));
+      const legacy = children.find(node => node.route === route);
+      assert.equal(legacy.type, 'rewrite');
+      assert.equal(legacy.dynamic[0].name, route.match(/\[(\w+)\]/)[1]);
+      assert.equal(legacy.loadRoute().default, './' + destination + '.js');
+    }
+  }
+});
+
+test('large Team and Pages own pull refresh, campaigns scroll horizontally', t => {
   reset();
-  workspace = { ...workspace, user, data, summary: summarize(data), remote: false, preview: service.preview };
-  assert.match(render(Home), /LOCAL PREVIEW/);
-  params = { workspaceSection: 'team' };
-  assert.match(render(Section), /Add a sample member/);
-  params = { workspaceSection: 'account' };
-  assert.match(render(Section), /Sample changes reset/);
-  const item = data.items.find(row => row.status !== 'Done');
-  const changed = await service.commit(data, { resource: 'items', id: item.id, values: { status: 'Done' } });
-  assert.equal(changed.analytics.completed, data.analytics.completed + 1);
-  assert.equal(await service.loadWorkspace(), changed);
-  assert.equal((await load(true, '')({}).props.service.loadWorkspace()).analytics.completed, data.analytics.completed);
-  await accountService.signOut();
-  workspace.user = null;
-  assert.match(render(Home), /Open preview/);
-  assert.doesNotMatch(render(Home), /Password/);
+  const lists = t.mock.method(native, 'FlatList');
+  workspace.data.members = Array.from({ length: 20 }, (_, i) => ({ ...workspace.data.members[0], id: String(i) }));
+  for (const section of ['team', 'pages']) {
+    params = { workspaceSection: section };
+    render(Section);
+    assert.equal(typeof lists.mock.calls.at(-1).arguments[0].onRefresh, 'function');
+  }
+  render(Home);
+  assert.equal(lists.mock.calls.at(-1).arguments[0].horizontal, true);
+});
+
+test('failed Markdown links report a generic message without the URL', async t => {
+  reset();
+  const links = t.mock.method(native, 'Text');
+  const alert = t.mock.method(native.Alert, 'alert');
+  t.mock.method(native.Linking, 'openURL', async () => { throw Error('denied'); });
+  const page = workspace.data.pages[0];
+  page.preview = '[Visit](https://example.invalid/private)';
+  params = { pageId: page.id };
+  render(Page);
+  await links.mock.calls.map(c => c.arguments[0]).find(p => p.accessibilityRole === 'link').onPress();
+  assert.deepEqual(alert.mock.calls[0].arguments, ['Could not open link']);
 });

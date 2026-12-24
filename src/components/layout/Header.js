@@ -19,10 +19,17 @@ function Hamburger() {
 
 export default function Header({ onMenu, onNotifications, onProfile, onMembers, title, onSearch, onNew, members, unread }) {
   const { width, fontScale } = useWindowDimensions();
-  const compact = width / fontScale < 370;
-  const onlineCount = members.filter(m => m.online).length;
+  // Make room for the wordmark before moving secondary actions to their own row.
+  const compact = width < 240 + 135 * fontScale;
+  const narrow = width < 190 + 110 * fontScale;
+  const memberCount = members.length + (members.length === 1 ? ' member' : ' members');
   const avatars = members.slice(0, 3).map(m => m.avatar);
-  if (members.length > 3) avatars.push("+" + (members.length - 3));
+  const notifications = (
+    <View>
+      <IconButton label={unread ? 'Notifications, unread' : 'Notifications'} onPress={onNotifications}>🔔</IconButton>
+      {unread && <View style={styles.dot} pointerEvents="none" />}
+    </View>
+  );
   return (
     <SafeAreaView edges={['top']} style={styles.header}>
       <View style={styles.row}>
@@ -34,39 +41,36 @@ export default function Header({ onMenu, onNotifications, onProfile, onMembers, 
             <Text style={styles.dragon}>🐉</Text>
           </NeoBox>}
           <View style={styles.shrink}>
-            <Text style={styles.brandName} numberOfLines={1}>Guildboard</Text>
-            <Text style={styles.brandSub} numberOfLines={1}>Your team&apos;s quest headquarters</Text>
+            <Text style={[styles.brandName, narrow && styles.smallBrand]}>Guildboard</Text>
+            {!compact && <Text style={styles.brandSub}>Your team&apos;s quest headquarters</Text>}
           </View>
         </View>
 
-        <View>
-          <IconButton label="Notifications" onPress={onNotifications}>🔔</IconButton>
-          {unread && <View style={styles.dot} pointerEvents="none" />}
-        </View>
+        {!narrow && notifications}
         <IconButton label="Profile" onPress={onProfile}>🧙‍♀️</IconButton>
       </View>
 
       <View style={styles.meta}>
         <View style={styles.breadcrumb}>
-          {title !== "Home" && <Pressable onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go back"><Text style={styles.back}>‹</Text></Pressable>}
-          <Text style={styles.crumb} numberOfLines={1}>{title}</Text>
+          {title !== 'Home' && <Pressable onPress={back} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back"><Text style={styles.back}>‹</Text></Pressable>}
+          <Text style={styles.crumb} accessibilityRole="header">{title}</Text>
         </View>
-        <IconButton label="Search workspace" size={34} onPress={onSearch}>🔍</IconButton>
-        <IconButton label="New work item" size={34} onPress={onNew}>＋</IconButton>
-
-        <NeoBox offset={2} radius={12} borderWidth={2} onPress={onMembers}
-          accessibilityLabel="View guild members"
-          contentStyle={styles.people}>
-          {!compact && title === "Home" && <View style={styles.stack}>
-            {avatars.map((a, i) => (
-              <View key={i} style={[styles.stackItem, { backgroundColor: stackColors[i], marginLeft: i ? -4 : 0 }]}>
-                <Text style={styles.avatar}>{a}</Text>
-              </View>
-            ))}
-          </View>}
-          <Text style={styles.peopleText}>{onlineCount} online</Text>
-          <Text style={styles.chevron}>⌄</Text>
-        </NeoBox>
+        <View style={styles.actions}>
+          {narrow && notifications}
+          <IconButton label="Search workspace" onPress={onSearch}>🔍</IconButton>
+          <IconButton label="New work item" onPress={onNew}>＋</IconButton>
+          <NeoBox offset={2} radius={12} borderWidth={2} onPress={onMembers}
+            accessibilityLabel={'View guild members, ' + memberCount} contentStyle={styles.people}>
+            {!compact && title === 'Home' && avatars.length > 0 && <View style={styles.stack}>
+              {avatars.map((a, i) => (
+                <View key={i} style={[styles.stackItem, { backgroundColor: stackColors[i], marginLeft: i ? -4 : 0 }]}>
+                  <Text style={styles.avatar}>{a}</Text>
+                </View>
+              ))}
+            </View>}
+            <Text style={styles.peopleText}>{memberCount}</Text>
+          </NeoBox>
+        </View>
       </View>
     </SafeAreaView>
   );

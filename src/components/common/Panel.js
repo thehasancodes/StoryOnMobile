@@ -4,9 +4,9 @@ import { View, Text, Pressable } from 'react-native';
 import NeoBox from './NeoBox';
 
 /** Shared card with a heading, subtitle and optional right-side action. */
-export default function Panel({ title, subtitle = "", actionLabel = "", onAction = undefined, action = null, children, style = undefined }) {
+export default function Panel({ title, subtitle = "", actionLabel = "", onAction = undefined, action = null, children, fill = false, style = undefined }) {
   return (
-    <NeoBox style={style} contentStyle={styles.panel}>
+    <NeoBox style={[fill && styles.flex, style]} contentStyle={[styles.panel, fill && styles.flex]}>
       <View style={styles.heading}>
         <View style={styles.flex}>
           <Text style={styles.title}>{title}</Text>

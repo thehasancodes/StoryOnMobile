@@ -1,31 +1,36 @@
 import { MembersPanel as styles } from '../../styles/dashboard';
 import React from 'react';
-import { Pressable, View, Text } from 'react-native';
+import { FlatList, Pressable, View, Text, useWindowDimensions } from 'react-native';
 import NeoBox from '../common/NeoBox';
 import Panel from '../common/Panel';
-import { colors, statusColor } from '../../styles/theme';
+import { colors } from '../../styles/theme';
 
-function MemberCard({ member, onRemove, onRole, compact }) {
+function MemberCard({ member, onRemove, onRole, compact, fontScale }) {
+  const active = member.status === 'active';
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
-      <View style={[styles.avatar, { backgroundColor: colors[member.tone] || colors.peach }]}>
-        <Text style={styles.emoji}>{member.avatar}</Text>
-        <View accessibilityLabel={member.status} style={[styles.status, { backgroundColor: member.online ? colors.green : statusColor[member.status] || colors.muted }]} />
-      </View>
-      <View style={styles.info}>
-        <Text style={styles.name}>{member.name}</Text>
-        <Text style={styles.sub}>{member.role} · {member.status}</Text>
-      </View>
-      {!compact && member.active_quests != null && <View style={styles.workBadge}><Text style={styles.workText}>{member.active_quests} active work items</Text></View>}
+        <View style={[styles.identity, { flexBasis: 64 + 88 * fontScale }]}>
+          <View style={styles.avatar}>
+            <Text style={styles.emoji}>{member.avatar}</Text>
+            {active && <View style={styles.status} />}
+          </View>
+          <View style={styles.info}>
+            <Text style={styles.name}>{member.name}</Text>
+            <Text style={styles.sub}>{[member.role, active ? 'Active' : member.status].filter(Boolean).join(' · ')}</Text>
+          </View>
+        </View>
+        {!compact && member.active_quests != null && <View style={styles.workBadge}>
+          <Text style={styles.workText}>{member.active_quests} active work {member.active_quests === 1 ? 'item' : 'items'}</Text>
+        </View>}
       </View>
       {onRole && member.role !== 'owner' && <View style={styles.roleSection}>
         <Text style={styles.roleLabel}>Role</Text>
         <View style={styles.roles} accessibilityRole="radiogroup">
           {['admin', 'member', 'viewer'].map(role => <Pressable key={role}
             accessibilityRole="radio" accessibilityLabel={role + ' role for ' + member.name}
-            accessibilityState={{ selected: member.role === role }} onPress={() => onRole(member, role)}
-            style={({ pressed }) => [styles.role, member.role === role && styles.selectedRole, pressed && { opacity: 0.75 }]}>
+            accessibilityState={{ checked: member.role === role }} onPress={() => onRole(member, role)}
+            style={({ pressed }) => [styles.role, { flexBasis: 64 * fontScale }, member.role === role && styles.selectedRole, pressed && { opacity: 0.75 }]}>
             <Text style={styles.roleText}>{role}</Text>
           </Pressable>)}
         </View>
@@ -48,13 +53,22 @@ function AddButton({ onPress }) {
   );
 }
 
-export default function MembersPanel({ members, onAdd = undefined, onRemove = undefined, onRole = undefined, onManage = undefined }) {
+export default function MembersPanel({ members, refreshing = false, onRefresh = undefined, onAdd = undefined, onRemove = undefined, onRole = undefined, onManage = undefined }) {
+  const { width, fontScale } = useWindowDimensions();
+  const inlineAdd = width / fontScale >= 390;
   return (
-    <Panel title="Guild members 🛡️" subtitle={`${members.length} heroes in your party`}
-      actionLabel={onManage ? "Manage" : ""} onAction={onManage} action={onAdd ? <AddButton onPress={onAdd} /> : null}>
-      <View style={styles.list}>
-        {(onManage ? members.slice(0, 3) : members).map((m) => <MemberCard compact={!!onManage} key={m.id} member={m} onRemove={onRemove} onRole={onRole} />)}
-      </View>
+    <Panel fill={!!onRefresh} title="Guild members 🛡️" subtitle={`${members.length} ${members.length === 1 ? 'hero' : 'heroes'} in your party`}
+      actionLabel={onManage ? 'Manage' : ''} onAction={onManage} action={onAdd && inlineAdd ? <AddButton onPress={onAdd} /> : null}>
+      {onRefresh ? <FlatList data={members} keyExtractor={member => member.id} contentContainerStyle={styles.list}
+        refreshing={refreshing} onRefresh={onRefresh} initialNumToRender={5}
+        ListHeaderComponent={onAdd && !inlineAdd ? <AddButton onPress={onAdd} /> : null}
+        renderItem={({ item }) => <MemberCard compact={false} member={item} onRemove={onRemove} onRole={onRole} fontScale={fontScale} />} />
+        : <View style={styles.list}>
+        {onAdd && !inlineAdd && <AddButton onPress={onAdd} />}
+        {(onManage ? members.slice(0, 3) : members).map(m => (
+          <MemberCard compact={!!onManage} key={m.id} member={m} onRemove={onRemove} onRole={onRole} fontScale={fontScale} />
+        ))}
+      </View>}
     </Panel>
   );
 }

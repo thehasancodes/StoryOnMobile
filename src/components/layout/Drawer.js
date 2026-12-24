@@ -28,8 +28,9 @@ export default function Drawer({ open, onClose, active, name, user = undefined, 
     catch (error) { Alert.alert('Could not sign out', error.message); }
     finally { setBusy(false); }
   }
-  const { width } = useWindowDimensions();
-  const drawerW = Math.min(290, Math.min(width, 480) * 0.86);
+  const { width, fontScale } = useWindowDimensions();
+  const drawerW = Math.min(Math.max(290, 190 + 100 * fontScale), width - 24);
+  const compact = drawerW < 140 + 118 * fontScale;
   const [x] = useState(() => new Animated.Value(-drawerW - 10));
   const [fade] = useState(() => new Animated.Value(0));
   const [visible, setVisible] = useState(open);
@@ -55,24 +56,23 @@ export default function Drawer({ open, onClose, active, name, user = undefined, 
         <SafeAreaView edges={['top', 'bottom']} style={styles.inner}>
           <View style={styles.head}>
             <View style={styles.brand}>
-              <NeoBox offset={3} radius={15} borderWidth={2.5} backgroundColor={colors.purple}
+              {!compact && <NeoBox offset={3} radius={15} borderWidth={2.5} backgroundColor={colors.purple}
                 style={styles.tilt}
                 contentStyle={styles.crest}>
                 <Text style={styles.dragon}>🐉</Text>
-              </NeoBox>
+              </NeoBox>}
               <View style={styles.shrink}>
                 <Text style={styles.brandName}>Guildboard</Text>
-                <Text style={styles.brandSub} numberOfLines={2}>Your team&apos;s quest headquarters</Text>
+                {!compact && <Text style={styles.brandSub}>Your team&apos;s quest headquarters</Text>}
               </View>
             </View>
-            <IconButton size={32} label="Close navigation" onPress={onClose}>
+            <IconButton label="Close navigation" onPress={onClose}>
               <Text style={styles.close}>×</Text>
             </IconButton>
           </View>
 
           <View style={styles.chip}>
-            <View style={styles.statusDot} />
-            <Text numberOfLines={1} style={styles.chipText}>{name.toUpperCase()} · LEVEL 2</Text>
+            <Text style={styles.chipText}>{name.toUpperCase()}</Text>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>

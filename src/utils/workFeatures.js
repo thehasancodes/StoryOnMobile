@@ -1,35 +1,20 @@
-export function applicableFields(fields, type) {
-  return fields.filter(field => !field.used || field.used === 'All work items' || field.used.split(',').map(value => value.trim()).includes(type));
-}
-
-export function fieldOptions(field, data) {
-  if (field.type === 'Release') return data.releases.map(row => [row.id, row.name]);
-  return (Array.isArray(field.options) ? field.options : String(field.options || '').split(',')).map(value => String(value).trim()).filter(Boolean);
-}
-
-export function validateCustomValues(fields, type, values, data) {
-  for (const field of applicableFields(fields, type)) {
-    const value = values?.[field.id];
-    const empty = value === undefined || value === null || String(value).trim() === '';
-    if (field.required && empty) return field.name + ' is required.';
-    if (empty) continue;
-    if (field.type === 'Number' && !Number.isFinite(Number(value))) return field.name + ' must be a number.';
-    const options = fieldOptions(field, data).map(option => Array.isArray(option) ? option[0] : option);
-    if (field.type === 'Release' && !options.includes(value)) return 'Choose a valid ' + field.name + '.';
-    if (['Release', 'Dropdown'].includes(field.type) && options.length && !options.includes(value)) return 'Choose a valid ' + field.name + '.';
-  }
-  return '';
-}
-
 export function groupedWork(items, group, projects) {
   if (group === 'None') return items.map(task => ({ id: task.id, task, heading: '' }));
   const buckets = new Map();
+  let projectNames;
   for (const task of items) {
-    const label = group === 'Project' ? projects.find(project => project.id === task.project)?.name || 'Unknown project' : task[group.toLowerCase()] || 'Unassigned';
-    if (!buckets.has(label)) buckets.set(label, []);
-    buckets.get(label).push(task);
+    const key = group === 'Project' ? task.project : task[group.toLowerCase()] || 'Unassigned';
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(task);
   }
-  return [...buckets].flatMap(([label, tasks]) => tasks.map((task, index) => ({ id: task.id, task, heading: index === 0 ? label + ' · ' + tasks.length : '' })));
+  return [...buckets].flatMap(([key, tasks]) => {
+    let label = key;
+    if (group === 'Project') {
+      if (!Object.hasOwn(tasks[0], 'projectName')) projectNames ??= new Map(projects.map(p => [p.id, p.name]));
+      label = tasks[0].projectName || projectNames?.get(key) || 'Unknown project';
+    }
+    return tasks.map((task, index) => ({ id: task.id, task, heading: index === 0 ? label + ' · ' + tasks.length : '' }));
+  });
 }
 
 export function searchCommands(data, sections, query) {
@@ -41,6 +26,7 @@ export function searchCommands(data, sections, query) {
     ...data.projects.map(project => ({ id: 'project:' + project.id, label: 'Project: ' + project.name, action: 'project', target: project.id })),
     ...data.pages.map(page => ({ id: 'page:' + page.id, label: 'Page: ' + page.title, action: 'page', target: page.id })),
   ];
+  if (!term) return commands;
   return commands.filter(command => command.label.toLowerCase().includes(term));
 }
 

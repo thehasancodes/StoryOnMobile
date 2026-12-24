@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cycleCountdown, dayNumber, eventsOnDay, migratePlanningDates, planningDateError,
-  planningDateLabel, planningEvents, planningRange, timelineLayout, validDate } from '../../src/utils/planningDates.js';
+import { cycleCountdown, dayNumber, eventsOnDay, planningDateError,
+  planningDateLabel, planningRange, validDate } from '../../src/utils/planningDates.js';
+import { migratePlanningDates, planningEvents, timelineLayout } from '../legacy/planning.js';
 
 test('date validation rejects impossible dates and reversed or incomplete ranges', () => {
   for (const date of ['2027-02-29', '2026-04-31', '2026-13-01', '12/20/2026', '2026-1-02', '']) assert.equal(validDate(date), false);

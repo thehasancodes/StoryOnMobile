@@ -33,7 +33,7 @@ export function WorkList({ search = false }) {
 }
 
 function WorkListContent({ params, search }) {
-  const { data, summary, user } = useWorkspace();
+  const { data, summary, user, refresh, refreshing } = useWorkspace();
   const [query, setQuery] = useState('');
   const [project, setProject] = useState(params.project || '');
   const [filter, setFilter] = useState('All');
@@ -43,17 +43,21 @@ function WorkListContent({ params, search }) {
     (!project || project === t.project) &&
     (filter === 'All' || (filter === 'Mine' && t.assignee === user?.display_name) ||
       (filter === 'Urgent' && t.priority === 'High') || (filter === 'Open' && !t.done)) &&
-    [t.id, t.title, t.description, t.assignee, t.meta, ...t.labels].join(' ').toLowerCase().includes(term)
+    (!term || [t.id, t.title, t.description, t.assignee, t.meta, ...t.labels].join(' ').toLowerCase().includes(term))
   ), [summary, project, filter, term, user?.display_name]);
 
-  const commands = search ? searchCommands(data, sections, query) : [];
+  const { projects, pages } = data;
+  const rows = useMemo(() => groupedWork(results, search ? 'None' : group, projects), [results, search, group, projects]);
+  const options = useMemo(() => search ? searchCommands({ projects, pages }, sections, '') : [], [search, projects, pages]);
+  const commands = useMemo(() => term ? options.filter(option => option.label.toLowerCase().includes(term)) : options, [term, options]);
   function run(command) {
     if (command.action === 'create') edit(command.target);
     else if (command.action === 'project') go('Work items', { project: command.target });
     else if (command.action === 'page') openPage(command.target);
     else go(command.target);
   }
-  return <FlatList data={groupedWork(results, search ? 'None' : group, data.projects)} keyExtractor={row => row.id} keyboardShouldPersistTaps="handled"
+  return <FlatList refreshing={refreshing} onRefresh={() => refresh(search ? 'Search' : 'Work items')}
+    data={rows} keyExtractor={row => row.id} keyboardShouldPersistTaps="handled"
     contentContainerStyle={s.content} ListHeaderComponent={<View style={s.space}>
       <Field label={search ? 'Command palette' : 'Search work items'}
         placeholder="Search items, pages, projects or commands" value={query} onChange={setQuery} autoFocus={search}
@@ -69,6 +73,7 @@ function WorkListContent({ params, search }) {
       </>}
       <View style={s.between}>
         <Text style={s.heading}>{results.length} work items</Text>
+      {data.items.length >= 1000 && <Text style={s.muted}>Results cover the latest 1,000 work items.</Text>}
         <Button onPress={() => edit('items', { project })}>＋ Add item</Button>
       </View>
     </View>}

@@ -1,4 +1,4 @@
-// Stable API and screen examples stay independent of the temporary Expo Go preview.
+// Offline test records for the API and screen tests.
 export function workspaceFixture() {
   const projects = [
     { id: 'web', key: 'WEB', name: 'Website Redesign', color: 'mint' },

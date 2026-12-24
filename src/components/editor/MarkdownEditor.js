@@ -5,7 +5,7 @@ import { formatMarkdown } from '../../utils/markdown';
 import { ui as s } from '../../styles/ui';
 import Markdown from './Markdown';
 
-export default function MarkdownEditor({ value, onChange }) {
+export default function MarkdownEditor({ value, onChange, disabled = false }) {
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [preview, setPreview] = useState(false);
   function format(action) {
@@ -14,8 +14,8 @@ export default function MarkdownEditor({ value, onChange }) {
   }
   return <View style={s.space}>
     <View style={s.wrap}>{['Bold', 'Italic', 'Heading', 'List', 'Quote', 'Code', 'Link'].map(action =>
-      <Button key={action} onPress={() => format(action)}>{action}</Button>)}</View>
-    <Field label="Page content · Markdown" value={value || ''} onChange={onChange} multiline selection={selection}
+      <Button disabled={disabled} key={action} onPress={() => format(action)}>{action}</Button>)}</View>
+    <Field editable={!disabled} label="Page content · Markdown" value={value || ''} onChange={onChange} multiline selection={selection}
       onSelectionChange={event => setSelection(event.nativeEvent.selection)} />
     <Button onPress={() => setPreview(!preview)}>{preview ? 'Hide preview' : 'Preview Markdown'}</Button>
     {preview && <Markdown text={value || ''} />}

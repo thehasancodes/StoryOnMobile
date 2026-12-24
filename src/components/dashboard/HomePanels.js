@@ -1,9 +1,11 @@
-import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { FlatList, Text, useWindowDimensions, View } from 'react-native';
 import { Welcome as welcome, CampaignsPanel as campaigns, QuestsPanel as quests } from '../../styles/dashboard';
 import { ui } from '../../styles/ui';
 import Panel from '../common/Panel';
 import ProjectCard from '../work/ProjectCard';
-import TaskRow from '../work/TaskRow';
+import { QuestRow } from '../work/TaskRow';
+import { dateKey } from '../../workspace/model';
 
 export function Welcome({ name }) {
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(new Date());
@@ -25,22 +27,36 @@ export function CampaignsPanel({ projects, onOpenProject, onAll }) {
     <Panel title="Your active campaigns 🗺️" subtitle="A quick look at the projects your guild is building"
       actionLabel="All projects →" onAction={onAll}>
       {!projects.length && <Text style={ui.muted}>No active projects. Open All projects to add one.</Text>}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}
-        snapToInterval={cardW + 12} decelerationRate="fast" contentContainerStyle={campaigns.list}>
-        {projects.map((p) => (
-          <ProjectCard key={p.id} project={p} width={cardW} onPress={() => onOpenProject(p)} />
-        ))}
-      </ScrollView>
+      <FlatList horizontal showsHorizontalScrollIndicator={false} data={projects}
+        initialNumToRender={3} keyExtractor={p => p.id} snapToInterval={cardW + 12}
+        decelerationRate="fast" contentContainerStyle={campaigns.list}
+        renderItem={({ item }) => <ProjectCard project={item} width={cardW} onPress={() => onOpenProject(item)} />} />
     </Panel>
   );
 }
 
-export function QuestsPanel({ tasks, onToggle, onViewAll }) {
+export function QuestsPanel({ tasks, onComplete, onViewAll, refreshing = false, today = dateKey(new Date()) }) {
+  const [savingId, setSavingId] = useState(null);
+  const saving = useRef(false);
+  const disabled = refreshing || savingId !== null;
+  async function complete(task) {
+    if (disabled || saving.current) return;
+    saving.current = true;
+    setSavingId(task.id);
+    try { await onComplete(task); }
+    finally {
+      saving.current = false;
+      setSavingId(null);
+    }
+  }
   return (
-    <Panel title="Immediate quests ⚔️" subtitle="Your next moves" actionLabel="View all" onAction={onViewAll}>
+    <Panel title="Immediate quests ⚔️" subtitle={tasks.length ? 'Tap a quest to complete it' : undefined}
+      actionLabel="View all" onAction={onViewAll}>
       <View style={quests.list}>
-        {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} onToggle={() => onToggle(t.id)} />
+        {!tasks.length && <Text style={quests.empty}>No open quests to show.</Text>}
+        {tasks.map(task => (
+          <QuestRow key={task.id} task={task} today={today} saving={savingId === task.id}
+            disabled={disabled} onComplete={() => complete(task)} />
         ))}
       </View>
     </Panel>

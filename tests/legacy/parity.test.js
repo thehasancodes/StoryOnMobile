@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { legacyWorkspace } from '../fixtures/workspace.js';
 import { filterAudit, initiativeScope, weeklyEffort } from './reporting.js';
-import { applicableFields, validateCustomValues } from '../../src/utils/workFeatures.js';
+import { applicableFields, validateCustomValues } from './customFields.js';
 import { exportDocument, reviewImport } from './transfers.js';
 import { publicPageUrl } from './publishing.js';
 import { createWorkspaceStorage, migrateWorkspace } from './workspaceStorage.js';

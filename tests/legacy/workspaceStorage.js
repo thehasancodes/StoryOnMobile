@@ -1,5 +1,6 @@
 import { planningLinks } from '../../src/workspace/model.js';
-import { datedResources, migratePlanningDates } from '../../src/utils/planningDates.js';
+import { migratePlanningDates } from './planning.js';
+import { datedResources } from '../../src/utils/planningDates.js';
 import { validateWorkspace, workspaceVersion } from './workspaceSchema.js';
 
 const key = 'guildboard:demo:v1';

@@ -20,8 +20,11 @@ export function createPayload(resource, values, data) {
     case 'modules': return { project_id: project(), name: values.name, ...dates(), lead_id: member(values.lead), description: values.description || '' };
     case 'pages': return { title: values.title, body: values.preview || '', category: values.category || 'Wiki' };
     case 'milestones': return { project_id: project(), title: values.title, target_date: values.targetDate || null, status: values.status };
-    case 'initiatives': return { name: values.name, description: values.description || '', owner_id: member(values.owner),
-      project_ids: (values.projectIds || []).map(id => reference(data.projects, id)) };
+    case 'initiatives': {
+      const ids = new Set(data.projects.map(project => project.id));
+      return { name: values.name, description: values.description || '', owner_id: member(values.owner),
+        project_ids: (values.projectIds || []).map(id => ids.has(id) ? id : reference(data.projects, id)) };
+    }
     case 'members': return { email: values.email.trim().toLowerCase(), role: values.role };
     default: throw Error('Unsupported StoryOn resource');
   }
@@ -35,19 +38,48 @@ function displayTime(value) {
   return Number.isFinite(time.getTime()) ? time.toLocaleString() : value;
 }
 
+const requiredText = {
+  projects: ['name'], items: ['title', 'status', 'priority', 'project'], pages: ['title'],
+  members: ['name', 'role', 'status'], comments: ['body'], subtasks: ['title'],
+  notifications: ['title', 'body'], cycles: ['name'], modules: ['name'], milestones: ['title'], initiatives: ['name'],
+};
+const textFields = ['name', 'key', 'title', 'status', 'role', 'description', 'avatar', 'icon', 'color', 'assignee',
+  'email', 'author', 'created_at', 'updated', 'category', 'body', 'preview', 'project', 'due', 'date', 'dates',
+  'lead', 'owner', 'item_type', 'type', 'goal'];
+const numericFields = ['total', 'estimate', 'active_quests', 'points', 'members', 'items', 'projects', 'progress'];
+const validId = row => typeof row?.id === 'string' && !!row.id.trim();
+const validProgress = n => Number.isFinite(n) && n >= 0 && n <= 100;
+
 export function fromApi(resource, row) {
-  if (!row?.id) throw Error('Invalid StoryOn record');
+  if (!validId(row)) throw Error('Invalid StoryOn record');
+  if (resource === 'items' && (!Array.isArray(row.labels) || !row.labels.every(label => typeof label === 'string')
+      || typeof row.priority !== 'string')) throw Error('Invalid work item');
+  if (requiredText[resource].some(key => typeof row[key] !== 'string') ||
+      textFields.some(key => row[key] != null && typeof row[key] !== 'string') ||
+      numericFields.some(key => row[key] != null && !Number.isFinite(row[key])) ||
+      (row.progress != null && !validProgress(row.progress)) ||
+      (resource === 'cycles' && ![row.completed, row.total, row.progress].every(Number.isFinite)) ||
+      (resource === 'subtasks' && typeof row.completed !== 'boolean') ||
+      (resource === 'notifications' && typeof row.read !== 'boolean')) throw Error('Invalid StoryOn record');
   if (resource === 'pages') return { ...row, preview: row.body ?? row.preview ?? '' };
   if (resource === 'items') {
-    if (typeof row.priority !== 'string' || !Array.isArray(row.labels)) throw Error('Invalid work item');
     return { ...row, type: row.item_type ?? row.type, due: row.due || '', comments: [], subtasks: [] };
   }
   if (resource === 'comments') return { ...row, text: row.body, at: displayTime(row.created_at) };
   if (resource === 'subtasks') return { ...row, done: row.completed };
   if (resource === 'notifications') return { ...row, text: row.body, time: displayTime(row.created_at), icon: row.kind === 'mention' ? '\u{1F4AC}' : '\u2726' };
-  if (resource === 'members') return { ...row, online: row.status === 'active', avatar: '\u2726', tone: 'mint' };
+  if (resource === 'members') return { ...row, avatar: row.avatar || '🧝' };
   if (resource === 'milestones') return { ...row, targetDate: row.date || '' };
   return row;
+}
+
+// A malformed success reply cannot establish whether a create was persisted.
+async function confirmedRow(resource, response) {
+  try { return fromApi(resource, await response); }
+  catch (error) {
+    if (!error.status || error.status < 400 || error.status >= 500) error.outcomeUnknown = true;
+    throw error;
+  }
 }
 
 export function createResourceService(api) {
@@ -63,28 +95,28 @@ export function createResourceService(api) {
     async create(resource, values, data) {
       const operation = operations[resource];
       if (!operation) throw Error('Unsupported StoryOn resource');
-      return fromApi(resource, await api.call('create' + operation, { body: createPayload(resource, values, data) }));
+      return confirmedRow(resource, api.call('create' + operation, { body: createPayload(resource, values, data) }));
     },
-    async updateDescription(id, description) { return fromApi('items', await api.call('updateItem', { params: { id }, body: { description } })); },
     moveItem: (id, status) => api.call('moveItem', { params: { id }, body: { status } }),
-    deleteItem: id => api.call('deleteItem', { params: { id } }),
-    deleteMember: id => api.call('deleteMember', { params: { id } }),
     updatePage: (id, values) => api.call('updatePage', { params: { id }, body: { title: values.title, body: values.preview } }),
     readNotification: id => api.call(id === '*' ? 'readAllNotifications' : 'readNotification', { params: { id } }),
-    async analytics() {
-      const metrics = await api.call('analytics');
-      if (!Array.isArray(metrics?.projects) || !['created', 'completed', 'active', 'points', 'average_lead_days']
+    async analytics(signal = undefined) {
+      const metrics = await api.call('analytics', { signal });
+      if (!Array.isArray(metrics?.projects) || !metrics.projects.every(row => validId(row) &&
+        typeof row.name === 'string' && validProgress(row.progress) && Number.isFinite(row.created) && Number.isFinite(row.completed)) ||
+        !['created', 'completed', 'active', 'points', 'average_lead_days']
         .every(field => Number.isFinite(metrics[field]))) throw Error('Invalid analytics response');
       return metrics;
     },
-    async itemDetails(id) {
+    async itemDetails(id, signal = undefined) {
       const [comments, subtasks] = await Promise.all([
-        api.call('listComments', { params: { id } }), api.call('listSubtasks', { params: { id } }),
+        api.call('listComments', { params: { id }, signal }), api.call('listSubtasks', { params: { id }, signal }),
       ]);
+      if (!Array.isArray(comments) || !Array.isArray(subtasks)) throw Error('Invalid item details');
       return { comments: comments.map(row => fromApi('comments', row)), subtasks: subtasks.map(row => fromApi('subtasks', row)) };
     },
-    addComment: (id, text) => api.call('createComment', { params: { id }, body: { body: text } }),
-    addSubtask: (id, title) => api.call('createSubtask', { params: { id }, body: { title } }),
-    toggleSubtask: (id, done) => api.call('updateSubtask', { params: { id }, body: { completed: done } }),
+    addComment: (id, text) => confirmedRow('comments', api.call('createComment', { params: { id }, body: { body: text } })),
+    addSubtask: (id, title) => confirmedRow('subtasks', api.call('createSubtask', { params: { id }, body: { title } })),
+    toggleSubtask: (id, done) => confirmedRow('subtasks', api.call('updateSubtask', { params: { id }, body: { completed: done } })),
   };
 }

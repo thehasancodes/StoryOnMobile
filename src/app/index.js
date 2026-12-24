@@ -10,33 +10,31 @@ import MembersPanel from '../components/dashboard/MembersPanel';
 import CycleSummary from '../components/planning/CycleSummary';
 import { edit, go, openItem } from '../navigation/navigation';
 import { useWorkspace } from '../workspace/Workspace';
-import { transition } from '../workspace/model';
+import { firstMatching, transition } from '../workspace/model';
 import { ui as s } from '../styles/ui';
 
 export default function Home() {
-  const { data, save, summary, refresh, user, preview } = useWorkspace();
+  const { data, save, summary, refresh, refreshing, user, today } = useWorkspace();
   const { remaining, completed, campaigns, tasks } = summary;
   const scroll = useRef(null);
   const membersY = useRef(0);
   const cycle = data.cycles.find(c => c.status === 'Current');
-  function toggle(id) {
-    const item = tasks.find(t => t.id === id);
-    const status = item.done ? item.previous || 'Todo' : 'Done';
-    save('items', transition(item, status), id, item.done ? 'Quest reopened.' : 'Quest completed. Well done!');
+  function completeQuest(item) {
+    return save('items', transition(item, 'Done'), item.id, 'Quest completed. Well done!');
   }
 
-  return <Screen title="Home" scrollRef={scroll} onMembers={() => scroll.current?.scrollTo({ y: membersY.current })}>
-    {preview && <Text style={s.tag}>{preview.banner}</Text>}
+  return <Screen title="Home" refreshable scrollRef={scroll} onMembers={() => scroll.current?.scrollTo({ y: membersY.current })}>
     <Welcome name={user?.display_name} />
     <View style={s.between}>
       <Button onPress={() => edit('items')}>＋ Create work item</Button>
-      <Button onPress={refresh}>Refresh</Button>
+      <Button disabled={refreshing} onPress={() => refresh()}>Refresh</Button>
     </View>
     <StatsRow remaining={remaining} completed={completed} cycle={cycle} />
     <CampaignsPanel projects={campaigns.filter(p => !p.archived)} onAll={() => go('Projects')}
       onOpenProject={p => go('Work items', { project: p.id })} />
-    <QuestsPanel tasks={tasks.filter(task => !task.done).slice(0, 4)} onToggle={toggle} onViewAll={() => go('Work items')} />
-    <Panel title="Latest activity 🌱" subtitle="Recent work across your projects" actionLabel="View all →" onAction={() => go('Work items')}>
+    <QuestsPanel today={today} tasks={firstMatching(tasks, 4, task => !task.done)} onComplete={completeQuest}
+      onViewAll={() => go('Work items')} refreshing={refreshing} />
+    <Panel title="Recently created work 🌱" subtitle="Recent work across your projects" actionLabel="View all →" onAction={() => go('Work items')}>
       <View style={s.space}>
         {!tasks.length && <Text style={s.muted}>No work items yet.</Text>}
         {tasks.slice(0, 5).map(item => <Tile key={item.id} title={item.title}
@@ -44,7 +42,7 @@ export default function Home() {
       </View>
     </Panel>
     <CycleSummary cycle={cycle} />
-    <CalendarPanel items={tasks} onSelect={day => go('Calendar', { day })} />
+    <CalendarPanel todayKey={today} items={tasks} onSelect={day => go('Calendar', { day })} />
     <View onLayout={e => { membersY.current = e.nativeEvent.layout.y; }}><MembersPanel members={data.members} onManage={() => go('Team')} /></View>
   </Screen>;
 }

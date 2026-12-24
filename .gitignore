@@ -49,11 +49,14 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 
+# Local API testing and reference files
+/postman/
+/docs/api_endpoints.md
+
 # Personal project notes
 /PROJECT_REPORT.local.md
 
 # Local development tools
-/.agents/
 /.codex/
 /.claude/settings.local.json
 .idea/

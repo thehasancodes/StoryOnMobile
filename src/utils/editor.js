@@ -14,15 +14,17 @@ export const forms = {
   initiatives: ['initiative', { name: 'Initiative', owner: 'Owner', description: 'Description' }],
 };
 
-export function editorOptions(kind, data, projects, projectId = undefined) {
-  const selected = projects.find(p => p.id === projectId);
-  const people = ['Unassigned', ...data.members.filter(m => !m.status || m.status === 'active').map(m => [m.id, m.email ? m.name + ' · ' + m.email : m.name])];
+export function editorOptions(kind, data, projects, projectId = undefined, editing = false) {
+  if (kind === 'pages' || kind === 'projects') return {};
+  const links = kind === 'items' && !editing;
+  const selected = links && projects.find(p => p.id === projectId);
+  const people = !editing && ['items', 'modules', 'initiatives'].includes(kind) && ['Unassigned', ...data.members.filter(m => !m.status || m.status === 'active').map(m => [m.id, m.email ? m.name + ' · ' + m.email : m.name])];
   return {
-    ...Object.fromEntries(Object.entries(planningLinks).map(([field, collection]) =>
+    ...links && Object.fromEntries(Object.entries(planningLinks).map(([field, collection]) =>
       [field, [['', 'Unassigned'], ...data[collection]
         .filter(row => !selected || row.project === selected.name)
         .map(row => [row.id, row.name])]])),
-    project: projects.map(p => [p.id, p.key ? p.key + ' · ' + p.name : p.name]),
+    project: !editing && kind !== 'initiatives' && projects.map(p => [p.id, p.key ? p.key + ' · ' + p.name : p.name]),
     assignee: people, lead: people, owner: people, priority: ['High', 'Medium', 'Low'],
     type: ['Task', 'Bug', 'Story'],
     status: kind === 'milestones' ? ['Planned', 'In progress', 'Completed'] :
@@ -58,12 +60,23 @@ export function editableFields(kind) {
   return keys ? Object.fromEntries(keys.map(key => [key, forms[kind][1][key]])) : null;
 }
 
+// Compare the original inputs, not the normalized payload. Never send untouched fields.
+export function editedValues(initial, form, latest, values) {
+  const patch = {};
+  for (const key of Object.keys(values)) {
+    if (key === 'previous' || form[key] === initial[key]) continue;
+    if (initial[key] !== latest[key] && form[key] !== latest[key]) return null;
+    patch[key] = values[key];
+  }
+  return patch;
+}
+
 export function prepareEditorValues(kind, form, record, data, selectedFields = undefined) {
   const fields = selectedFields || forms[kind][1];
   // Existing records send just editable fields, preserving comments and files added elsewhere.
   const values = record ? Object.fromEntries(Object.keys(fields).map(key => [key, form[key]])) : { ...form };
   for (const [key, label] of Object.entries(fields)) {
-    if (typeof values[key] === 'string') values[key] = values[key].trim();
+    if (key !== 'preview' && typeof values[key] === 'string') values[key] = values[key].trim();
     if (numericFields.has(key)) {
       if (key === 'estimate' && (values[key] == null || values[key] === '')) {
         values[key] = null;
@@ -93,13 +106,15 @@ export function prepareEditorValues(kind, form, record, data, selectedFields = u
   if (kind === 'cycles' && record && !Object.hasOwn(record, 'goal') && !values.goal) delete values.goal;
   if (kind === 'initiatives') {
     values.projectIds = [...new Set(form.projectIds || [])];
-    if (values.projectIds.some(id => !data.projects.some(project => project.id === id))) return invalid('Choose existing projects.');
+    const ids = new Set(data.projects.map(project => project.id));
+    if (values.projectIds.some(id => !ids.has(id))) return invalid('Choose existing projects.');
   }
   if (kind === 'projects') {
     if (!record) {
       const base = values.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'NEW';
       let key = base, suffix = 1;
-      while (data.projects.some(p => p.key === key)) key = base + suffix++;
+      const keys = new Set(data.projects.map(project => project.key));
+      while (keys.has(key)) key = base + suffix++;
       values.key = key;
     }
   }

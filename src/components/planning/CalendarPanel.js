@@ -1,12 +1,29 @@
 import { CalendarPanel as styles } from '../../styles/dashboard';
 import React, { useState, useMemo } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { dateKey } from '../../workspace/model';
-import { useToday } from '../../workspace/hooks';
 import { eventsOnDay, validDate } from '../../utils/planningDates';
 import NeoBox from '../common/NeoBox';
 
-const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+function WeekGrid({ children }) {
+  const { width, fontScale } = useWindowDimensions();
+  // Allow two scaled digits, plus the cell padding and selection border.
+  const minWidth = Math.ceil((18 * fontScale + 7) * DAYS.length);
+  const shortLabels = width / fontScale < 310;
+  const grid = <View style={[styles.grid, { minWidth }]}>
+    {DAYS.map(day => (
+      <View key={day} style={styles.cell}>
+        <Text style={styles.dow} accessibilityLabel={day}>{day.slice(0, shortLabels ? 1 : 3).toUpperCase()}</Text>
+      </View>
+    ))}
+    {children}
+  </View>;
+  return <ScrollView horizontal contentContainerStyle={styles.gridContent} alwaysBounceHorizontal={false}>
+    {grid}
+  </ScrollView>;
+}
 
 const sameDay = (a, b) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -20,12 +37,11 @@ function ArrowButton({ label, onPress, children }) {
   );
 }
 
-export default function CalendarPanel({ items = [], events = [], initialDay = "", onSelect = undefined }) {
-  return <CalendarContent key={initialDay} items={items} events={events} initialDay={initialDay} onSelect={onSelect} />;
+export default function CalendarPanel({ items = [], events = [], todayKey = dateKey(new Date()), initialDay = "", onSelect = undefined }) {
+  return <CalendarContent todayKey={todayKey} key={initialDay} items={items} events={events} initialDay={initialDay} onSelect={onSelect} />;
 }
 
-function CalendarContent({ items, events, initialDay, onSelect }) {
-  const todayKey = useToday();
+function CalendarContent({ items, events, initialDay, onSelect, todayKey }) {
   const today = useMemo(() => new Date(todayKey + 'T12:00:00'), [todayKey]);
   const [selected, setSelected] = useState(() => {
     const date = new Date(initialDay + "T12:00:00");
@@ -61,10 +77,7 @@ function CalendarContent({ items, events, initialDay, onSelect }) {
         </View>
       </View>
 
-      <View style={styles.grid}>
-        {DAYS.map((d) => (
-          <View key={d} style={styles.cell}><Text style={styles.dow}>{d}</Text></View>
-        ))}
+      <WeekGrid>
         {cells.map((date, i) => {
           if (!date) return <View key={i} style={styles.cell} />;
           const isToday = sameDay(date, today);
@@ -90,7 +103,7 @@ function CalendarContent({ items, events, initialDay, onSelect }) {
             </View>
           );
         })}
-      </View>
+      </WeekGrid>
     </NeoBox>
   );
 }

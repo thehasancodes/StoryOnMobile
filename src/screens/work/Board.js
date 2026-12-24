@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useWorkspace } from '../../workspace/Workspace';
 import { edit, openItem } from '../../navigation/navigation';
@@ -34,7 +34,12 @@ function BoardCard({ item, drag, move, saving }) {
 }
 
 export default function Board() {
-  const { summary, save } = useWorkspace();
+  const { summary, save, refresh, refreshing } = useWorkspace();
+  const lanes = useMemo(() => {
+    const groups = new Map(statuses.map(status => [status, []]));
+    for (const task of summary.tasks) groups.get(task.status)?.push(task);
+    return groups;
+  }, [summary.tasks]);
   const [saving, setSaving] = useState(false);
   const [dragging, setDragging] = useState(null);
   const [target, setTarget] = useState(-1);
@@ -116,14 +121,15 @@ export default function Board() {
         scrollEnabled={!dragging} removeClippedSubviews={false} contentContainerStyle={styles.lanes}
         scrollEventThrottle={16} onScroll={event => { offset.current = event.nativeEvent.contentOffset.x; }}>
         {statuses.map((status, index) => {
-          const items = summary.tasks.filter(item => item.status === status);
+          const items = lanes.get(status);
           const selected = dragging && target === index && dragging.status !== status;
           return <View style={[styles.lane, selected && styles.target]} key={status}>
             <View style={s.between}>
               <Text style={s.heading}>{status} · {items.length}</Text>
               <Button accessibilityLabel={'Add item to ' + status} onPress={() => edit('items', { status })}>＋</Button>
             </View>
-            <FlatList data={items} keyExtractor={item => item.id} scrollEnabled={!dragging}
+            <FlatList refreshing={refreshing} onRefresh={dragging ? undefined : () => refresh('Board')}
+              data={items} keyExtractor={item => item.id} scrollEnabled={!dragging}
               contentContainerStyle={s.space} ListEmptyComponent={<Text style={s.muted}>Drop a quest here</Text>}
               renderItem={({ item }) => <BoardCard item={item} drag={drag} move={move} saving={saving} />} />
           </View>;

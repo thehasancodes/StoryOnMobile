@@ -1,17 +1,24 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { AppState } from 'react-native';
 import { dateKey } from './model';
 
 export function useToday() {
   const [today, setToday] = useState(() => dateKey(new Date()));
   useEffect(() => {
-    const timer = setInterval(() => setToday(dateKey(new Date())), 30000);
-    return () => clearInterval(timer);
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(dateKey(now));
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(schedule, midnight.getTime() - now.getTime() + 50);
+    }
+    schedule();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') schedule();
+      else clearTimeout(timer);
+    });
+    return () => { clearTimeout(timer); subscription.remove(); };
   }, []);
   return today;
-}
-
-export function useToast() {
-  const [state, setState] = useState({ message: '', tick: 0 });
-  const notify = useCallback((message) => setState((s) => ({ message, tick: s.tick + 1 })), []);
-  return { ...state, notify };
 }

@@ -19,7 +19,17 @@
     },
     "plugins": [
       "expo-font",
-      "expo-router"
+      [
+        "expo-router",
+        {
+          "rewrites": [
+            { "source": "/[workspaceSection].js", "destination": "/workspaceSection" },
+            { "source": "/edit/[entityType].js", "destination": "/edit/createOrEditRecord" },
+            { "source": "/item/[itemId].js", "destination": "/item/workItemDetails" },
+            { "source": "/page/[pageId].js", "destination": "/page/wikiPageDetails" }
+          ]
+        }
+      ]
     ],
     "scheme": "storyonmobile",
     "platforms": [

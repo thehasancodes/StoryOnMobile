@@ -26,4 +26,3 @@ export const fonts = {
 
 export const priorityBg = { high: '#ffd7da', medium: '#fff0be', low: '#d7f8ed' };
 export const stackColors = ['#ffe2a0', '#c8f4e7', '#e7d6ff', '#ffd5d9'];
-export const statusColor = { active: colors.green, Online: colors.green, Away: colors.gold, Invited: colors.purple };

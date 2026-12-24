@@ -1,8 +1,7 @@
-import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../../workspace/Workspace';
-import { useToday } from '../../workspace/hooks';
 import { edit, openItem, openPage } from '../../navigation/navigation';
 import Markdown from '../../components/editor/Markdown';
 import { dateKey } from '../../workspace/model';
@@ -16,8 +15,7 @@ import TaskRow from '../../components/work/TaskRow';
 import { Button, Progress, Tile } from '../../components/common/Controls';
 
 export function Plan({ title }) {
-  const { data } = useWorkspace();
-  const today = useToday();
+  const { data, today } = useWorkspace();
   const kind = title.toLowerCase();
   return <>
     <View style={s.between}><Text style={s.title}>{title}</Text>
@@ -33,14 +31,14 @@ export function Calendar() {
   return <CalendarContent key={String(day || '')} day={day} />;
 }
 function CalendarContent({ day }) {
-  const { summary } = useWorkspace();
-  const [selected, select] = useState(validDate(String(day)) ? String(day) : dateKey(new Date()));
+  const { summary, today = dateKey(new Date()) } = useWorkspace();
+  const [initialDay] = useState(() => validDate(String(day)) ? String(day) : today);
+  const [selected, select] = useState(initialDay);
   const tasks = summary.tasks.filter(t => t.due === selected);
-  const today = useToday();
-  const upcoming = summary.tasks.filter(t => t.due >= today && !t.done)
-    .sort((a, b) => a.due.localeCompare(b.due)).slice(0, 5);
+  const upcoming = useMemo(() => summary.tasks.filter(t => t.due >= today && !t.done)
+    .sort((a, b) => a.due.localeCompare(b.due)).slice(0, 5), [summary.tasks, today]);
   return <>
-    <CalendarPanel items={summary.tasks} initialDay={selected} onSelect={select} />
+    <CalendarPanel items={summary.tasks} todayKey={today} initialDay={initialDay} onSelect={select} />
     <Text style={s.heading}>{selected}</Text>
     {!tasks.length && <Text style={s.muted}>No work items due on this day.</Text>}
     {tasks.map(t => <TaskRow key={t.id} task={t} onOpen={() => openItem(t.id)} />)}
@@ -54,17 +52,17 @@ function CalendarContent({ day }) {
 }
 
 export function Pages() {
-  const { data } = useWorkspace();
-  return <>
-    <View style={s.between}><Text style={s.title}>Pages & wiki</Text>
-      <Button onPress={() => edit('pages')}>+ New page</Button></View>
-    {!data.pages.length && <Text style={s.muted}>No pages yet. Write your first page.</Text>}
-    {data.pages.map(p => <Panel key={p.id} title={p.title} subtitle={[p.category, p.author, p.updated].filter(Boolean).join(' - ')}
+  const { data, refreshing, refresh } = useWorkspace();
+  return <FlatList data={data.pages} keyExtractor={page => page.id} contentContainerStyle={s.content}
+    refreshing={refreshing} onRefresh={() => refresh('Pages')} initialNumToRender={4}
+    ListHeaderComponent={<View style={s.between}><Text style={s.title}>Pages & wiki</Text>
+      <Button onPress={() => edit('pages')}>+ New page</Button></View>}
+    ListEmptyComponent={<Text style={s.muted}>No pages yet. Write your first page.</Text>}
+    renderItem={({ item: p }) => <Panel title={p.title} subtitle={[p.category, p.author, p.updated].filter(Boolean).join(' - ')}
       actionLabel="Edit" onAction={() => edit('pages', { id: p.id })}>
       <Markdown text={p.preview || ''} />
       <Button onPress={() => openPage(p.id)}>Read page</Button>
-    </Panel>)}
-  </>;
+    </Panel>} />;
 }
 
 export function Analytics() {

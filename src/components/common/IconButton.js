@@ -3,7 +3,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import NeoBox from './NeoBox';
 
-export default function IconButton({ children, onPress, label, size = 39, style = undefined }) {
+export default function IconButton({ children, onPress, label, style = undefined }) {
   return (
     <NeoBox
       offset={2}
@@ -12,7 +12,7 @@ export default function IconButton({ children, onPress, label, size = 39, style 
       onPress={onPress}
       accessibilityLabel={label}
       style={style}
-      contentStyle={[styles.frame, { width: size, height: size }]}
+      contentStyle={styles.frame}
     >
       {typeof children === 'string' ? <Text style={styles.emoji}>{children}</Text> : children}
     </NeoBox>
