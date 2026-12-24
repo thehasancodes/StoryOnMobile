@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { Animated, AppState, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useWorkspace } from '../../workspace/Workspace';
 import { edit, openItem } from '../../navigation/navigation';
 import { statuses, transition } from '../../workspace/model';
@@ -9,6 +10,8 @@ import { colors } from '../../styles/theme';
 import TaskRow from '../../components/work/TaskRow';
 import DeleteButton from '../../components/common/DeleteButton';
 import { Button, Choices } from '../../components/common/Controls';
+
+const shortcuts = new Map(statuses.map(status => [status, statuses.filter(next => next !== status).slice(0, 2)]));
 
 function BoardCard({ item, drag, move, saving }) {
   const [expanded, setExpanded] = useState(false);
@@ -27,6 +30,11 @@ function BoardCard({ item, drag, move, saving }) {
       <Button color={colors.cream} disabled={saving} accessibilityLabel={(expanded ? 'Cancel moving ' : 'Move ') + item.id}
         onPress={() => setExpanded(!expanded)}>{expanded ? 'Cancel move' : 'Move'}</Button>
     </View>
+    {!expanded && <View style={s.wrap}>
+      {shortcuts.get(item.status).map(status => <Button key={status} color={colors.cream} disabled={saving}
+        accessibilityLabel={'Move ' + item.id + ' to ' + status}
+        onPress={() => move(item, status)}>{(status === 'Done' ? '✓ ' : '→ ') + status}</Button>)}
+    </View>}
     {expanded && <Choices label={'Move ' + item.id + ' to'} options={statuses} value={item.status}
       onChange={async status => { if (await move(item, status)) setExpanded(false); }} disabled={saving} />}
     <DeleteButton resource="items" record={item} />
@@ -50,7 +58,19 @@ export default function Board() {
   const offset = useRef(0);
   const active = useRef(null);
   const timer = useRef(null);
-  useEffect(() => () => { clearInterval(timer.current); active.current = null; }, []);
+  const cancel = useCallback(() => {
+    clearInterval(timer.current);
+    timer.current = null;
+    active.current = null;
+    setDragging(null);
+    setTarget(-1);
+  }, []);
+  useFocusEffect(useCallback(() => {
+    const listener = AppState.addEventListener('change', state => {
+      if (state !== 'active' && active.current) cancel();
+    });
+    return () => { listener.remove(); if (active.current) cancel(); };
+  }, [cancel]));
 
   async function move(item, status) {
     if (saving || !status || status === item.status) return false;
@@ -71,6 +91,22 @@ export default function Board() {
     x.setValue(Math.max(0, Math.min(state.left - 72, state.width - 144)));
     y.setValue(Math.max(0, state.top - 62));
     highlight(state);
+    // Only poll while a stationary finger can move the viewport.
+    const { left, top, width, height } = state;
+    const outside = top < 0 || top >= height || left < 0 || left >= width;
+    const step = outside ? 0 : left < 36 ? -14 : left > width - 36 ? 14 : 0;
+    if (state.step === step) return;
+    state.step = step;
+    clearInterval(timer.current);
+    if (!step) return;
+    const end = statuses.length * laneStep - laneGap - width;
+    timer.current = setInterval(() => {
+      const next = Math.max(0, Math.min(end, offset.current + step));
+      if (next === offset.current) return clearInterval(timer.current);
+      offset.current = next;
+      scroll.current?.scrollTo({ x: next, animated: false });
+      highlight(state);
+    }, 32);
   }
   function start(item, touch) {
     if (active.current || saving) return;
@@ -81,26 +117,7 @@ export default function Board() {
       Object.assign(state, { width, height, pageX, pageY });
       track(touch);
       setDragging(item);
-      // Move the viewport under a stationary finger at either edge.
-      timer.current = setInterval(() => {
-        const { left, top } = state;
-        if (top < 0 || top >= height || left < 0 || left >= width) return;
-        const step = left < 36 ? -14 : left > width - 36 ? 14 : 0;
-        if (!step) return;
-        const end = statuses.length * laneStep - laneGap - width;
-        const next = Math.max(0, Math.min(end, offset.current + step));
-        if (next === offset.current) return;
-        offset.current = next;
-        scroll.current?.scrollTo({ x: next, animated: false });
-        highlight(state);
-      }, 32);
     });
-  }
-  function cancel() {
-    clearInterval(timer.current);
-    active.current = null;
-    setDragging(null);
-    setTarget(-1);
   }
   function finish(touch) {
     const state = active.current;
@@ -128,7 +145,7 @@ export default function Board() {
               <Text style={s.heading}>{status} · {items.length}</Text>
               <Button accessibilityLabel={'Add item to ' + status} onPress={() => edit('items', { status })}>＋</Button>
             </View>
-            <FlatList refreshing={refreshing} onRefresh={dragging ? undefined : () => refresh('Board')}
+            <FlatList initialNumToRender={4} refreshing={refreshing} onRefresh={dragging ? undefined : () => refresh('Board')}
               data={items} keyExtractor={item => item.id} scrollEnabled={!dragging}
               contentContainerStyle={s.space} ListEmptyComponent={<Text style={s.muted}>Drop a quest here</Text>}
               renderItem={({ item }) => <BoardCard item={item} drag={drag} move={move} saving={saving} />} />

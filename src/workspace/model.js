@@ -42,7 +42,9 @@ export function summarize({ items, projects, members, analytics = undefined }, t
     return { ...item, done, deadline, projectKey: project?.key, projectName: project?.name, tone: item.priority.toLowerCase(),
       meta: [project?.name, deadline].filter(Boolean).join(' · ') };
   });
+  let activeMembers = 0;
   for (const member of members) {
+    if (member.status === 'active') activeMembers++;
     const owned = byOwner.get(member.name);
     if (!owned) continue;
     for (const project of owned) if (project.avatars.length < 3) project.avatars.push(member.avatar);
@@ -58,7 +60,7 @@ export function summarize({ items, projects, members, analytics = undefined }, t
       progress: metric?.progress ?? p.progress ?? (quests ? Math.round(100 * done / quests) : 0),
     };
   });
-  return { tasks, campaigns, completed: analytics?.completed ?? completed, remaining: analytics?.active ?? items.length - completed };
+  return { tasks, campaigns, activeMembers, completed: analytics?.completed ?? completed, remaining: analytics?.active ?? items.length - completed };
 }
 
 export function firstMatching(items, limit, matches) {

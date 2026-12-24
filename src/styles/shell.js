@@ -33,8 +33,9 @@ export const Drawer = StyleSheet.create({
   brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandName: { fontFamily: fonts.title, fontSize: 20, color: colors.ink },
   brandSub: { fontFamily: fonts.semi, fontSize: 10, color: colors.muted, marginTop: 2 },
-  chip: { alignSelf: 'flex-start', backgroundColor: colors.lavender, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, paddingVertical: 5, paddingHorizontal: 10 },
-  chipText: { fontFamily: fonts.semi, fontSize: 12, letterSpacing: 0.5, color: colors.ink },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: colors.lavender, borderWidth: 1.5, borderColor: colors.ink, borderRadius: 99, paddingVertical: 5, paddingHorizontal: 10 },
+  statusDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.green, borderWidth: 1, borderColor: colors.ink },
+  chipText: { flexShrink: 1, fontFamily: fonts.semi, fontSize: 12, letterSpacing: 0.5, color: colors.ink },
   navLabel: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.2, color: '#8a8090', marginLeft: 9, marginBottom: 7 },
   nav: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 11, borderRadius: 12, borderWidth: 2, borderColor: 'transparent' },
   navActive: { backgroundColor: colors.gold, borderColor: colors.ink },
@@ -69,7 +70,7 @@ export const Header = StyleSheet.create({
   crumb: { flexShrink: 1, fontFamily: fonts.semi, fontSize: 15, color: colors.ink },
   people: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 10 },
   stack: { flexDirection: 'row' },
-  stackItem: { width: 22, height: 22, borderRadius: 8, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  stackItem: { minWidth: 22, minHeight: 22, borderRadius: 8, borderWidth: 1.5, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   peopleText: { fontFamily: fonts.semi, fontSize: 12, color: colors.ink },
 });
 

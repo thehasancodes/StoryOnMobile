@@ -9,22 +9,30 @@ import { colors } from '../../styles/theme';
 import DeleteButton from '../../components/common/DeleteButton';
 import ProjectCard from '../../components/work/ProjectCard';
 import TaskRow from '../../components/work/TaskRow';
-import { Button, Choices, Field } from '../../components/common/Controls';
+import { Button, Choices, Field, Tile } from '../../components/common/Controls';
 
 export function Projects() {
-  const { summary } = useWorkspace();
-  return <>
-    <View style={s.between}>
-      <Text style={s.title}>Projects</Text>
-      <Button onPress={() => edit('projects')}>+ New project</Button>
-    </View>
-    {!summary.campaigns.length && <Text style={s.muted}>No projects yet. Create your first project.</Text>}
-    <Text style={s.muted}>{summary.campaigns.length} projects</Text>
-    {summary.campaigns.map(p => <View key={p.id} style={s.space}>
+  const { summary, refresh, refreshing } = useWorkspace();
+  const [filter, select] = useState('All projects');
+  const projects = useMemo(() => filter === 'All projects' ? summary.campaigns
+    : summary.campaigns.filter(p => !!p.archived === (filter === 'Archived')), [summary.campaigns, filter]);
+  const create = () => edit('projects');
+  return <FlatList data={projects} keyExtractor={p => p.id} initialNumToRender={5}
+    refreshing={refreshing} onRefresh={() => refresh('Projects')} contentContainerStyle={s.content}
+    ListHeaderComponent={<View style={s.space}>
+      <View style={s.between}>
+        <Text style={s.title}>Projects</Text>
+        <Button onPress={create}>+ New project</Button>
+      </View>
+      <Text style={s.muted}>{projects.length} projects</Text>
+      <Choices options={['All projects', 'Active', 'Archived']} value={filter} onChange={select} />
+    </View>}
+    ListEmptyComponent={<Text style={s.muted}>{filter === 'All projects' ? 'No projects yet. Create your first project.' : 'No matching projects in this workspace response.'}</Text>}
+    ListFooterComponent={<Tile title="＋ Create a project" note="Start a new campaign for your guild." onPress={create} />}
+    renderItem={({ item: p }) => <View style={s.space}>
       <ProjectCard project={p} onPress={() => go('Work items', { project: p.id })} />
       <DeleteButton resource="projects" record={p} />
-    </View>)}
-  </>;
+    </View>} />;
 }
 
 export function WorkList({ search = false }) {
@@ -57,7 +65,7 @@ function WorkListContent({ params, search }) {
     else go(command.target);
   }
   return <FlatList refreshing={refreshing} onRefresh={() => refresh(search ? 'Search' : 'Work items')}
-    data={rows} keyExtractor={row => row.id} keyboardShouldPersistTaps="handled"
+    data={rows} initialNumToRender={8} keyExtractor={row => row.id} keyboardShouldPersistTaps="handled"
     contentContainerStyle={s.content} ListHeaderComponent={<View style={s.space}>
       <Field label={search ? 'Command palette' : 'Search work items'}
         placeholder="Search items, pages, projects or commands" value={query} onChange={setQuery} autoFocus={search}
@@ -65,9 +73,10 @@ function WorkListContent({ params, search }) {
         onKeyPress={event => { if (search && event.nativeEvent.key === 'Escape') back(); }} />
       {search ? <View style={s.space}>
         <Text style={s.muted}>Type to narrow commands and work items. Enter runs the first command; Escape closes search.</Text>
-        {(term ? commands : commands.slice(0, 8)).map(command => <Button key={command.id} color={colors.cream} onPress={() => run(command)}>{command.label}</Button>)}
+        <Text style={s.tag}>QUICK ACTIONS</Text>
+        {(term ? commands : commands.slice(0, 12)).map(command => <Button key={command.id} color={colors.cream} onPress={() => run(command)}>{command.label}</Button>)}
       </View> : <>
-        <Choices options={['All', 'Mine', 'Urgent', 'Open']} value={filter} onChange={setFilter} />
+        <Choices options={[['All', 'All work items'], ['Mine', 'Assigned to me'], 'Urgent', ['Open', 'Unresolved']]} value={filter} onChange={setFilter} />
         <Choices options={[['', 'All projects'], ...data.projects.map(p => [p.id, p.name])]} value={project} onChange={setProject} />
         <Choices label="Group by" options={['None', 'Status', 'Assignee', 'Project']} value={group} onChange={setGroup} />
       </>}

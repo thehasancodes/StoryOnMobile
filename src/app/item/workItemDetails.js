@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, FlatList, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useWorkspace } from '../../workspace/Workspace';
 import { back, edit, openItem } from '../../navigation/navigation';
@@ -33,11 +33,18 @@ function ItemDetail({ id }) {
   const revision = useRef({ Overview: 0, Discussion: 0 });
   const [description, setDescription] = useState(null);
   const item = data.items.find(i => i.id === id);
+  const pending = useRef(false);
+  const completed = useMemo(() => item?.subtasks.reduce((n, row) => n + Number(row.done), 0), [item?.subtasks]);
   if (detailState !== 'ready') return <Screen title="Work item"><Text style={s.muted}>{detailState === 'loading' ? 'Loading discussion and subtasks...' : 'Could not load this work item.'}</Text>
     {detailState === 'failed' && <Button onPress={() => { setDetailState('loading'); setAttempt(value => value + 1); }}>Retry</Button>}</Screen>;
   if (!item) return <Screen title="Work item"><Text style={s.muted}>Work item unavailable.</Text></Screen>;
   const { subtasks, comments } = item;
-  const update = values => save('items', values, id);
+  async function update(values) {
+    if (pending.current) return false;
+    pending.current = true;
+    try { return await save('items', values, id); }
+    finally { pending.current = false; }
+  }
   const discussion = tab === 'Discussion';
 
   async function add() {
@@ -57,12 +64,14 @@ function ItemDetail({ id }) {
         { text: 'Keep draft' }, { text: 'Load latest', onPress: () => setDescription(null) },
       ]);
     }
-    if (await update({ description: description.text.trim() })) {
-      setDescription(current => current === description ? null : current);
+    const submitted = description.text.trim();
+    if (await update({ description: submitted })) {
+      // Keep edits typed during this save, based on the value we just submitted.
+      setDescription(current => !current || current === description ? null : { ...current, base: submitted });
     }
   }
 
-  return <Screen title={item.id}>
+  const header = <View style={s.space}>
     <Text style={s.tag}>{item.type} · {item.priority} priority · {item.estimate ?? '—'} points</Text>
     <Text style={s.title}>{item.title}</Text>
     <Button onPress={() => edit('items', { id })}>Edit work item</Button>
@@ -82,18 +91,14 @@ function ItemDetail({ id }) {
           {!!item.labels.length && <Text style={s.label}>{item.labels.join(' · ')}</Text>}
         </View>
       </Panel>
-      <Text style={s.heading}>Subtasks · {subtasks.filter(t => t.done).length}/{subtasks.length}</Text>
+      <Text style={s.heading}>Subtasks · {completed}/{subtasks.length}</Text>
       {subtasks.length >= 500 && <Text style={s.muted}>Only the first 500 subtasks and recent additions may be shown.</Text>}
       {!subtasks.length && <Text style={s.muted}>No subtasks yet.</Text>}
-      {subtasks.map((t, i) => <View key={t.id ?? i} style={s.space}><Toggle label={t.title} value={t.done}
-        onChange={done => update({ subtasks: subtasks.map((row, n) => i === n ? { ...row, done } : row) })} />
-      </View>)}
     </>}
-    {discussion && <>
-      {comments.length >= 500 && <Text style={s.muted}>Only the first 500 comments and recent additions may be shown.</Text>}
-      {!comments.length && <Text style={s.muted}>No comments yet. Start the conversation.</Text>}
-      {comments.map((c, i) => <Tile key={c.id ?? i} title={(c.author || 'You') + ' - ' + c.at} note={c.text} />)}
-    </>}
+    {discussion && comments.length >= 500 && <Text style={s.muted}>Only the first 500 comments and recent additions may be shown.</Text>}
+    {discussion && !comments.length && <Text style={s.muted}>No comments yet. Start the conversation.</Text>}
+  </View>;
+  const footer = <View style={s.space}>
     {tab === 'Relations' ? <>
       {firstMatching(data.items, 3, candidate => candidate.id !== id).map(candidate =>
         <Tile key={candidate.id} title={candidate.title} note={candidate.id + ' · ' + candidate.status + ' · Same workspace'} onPress={() => openItem(candidate.id)} />)}
@@ -106,5 +111,15 @@ function ItemDetail({ id }) {
       <Button disabled={!draft.trim()} onPress={add}>{discussion ? 'Comment' : 'Add subtask'}</Button>
     </>}
     <DeleteButton resource="items" record={item} onDeleted={back} />
+  </View>;
+  return <Screen title={item.id} scroll={false}>
+    <FlatList data={discussion ? comments : tab === 'Overview' ? subtasks : []}
+      keyExtractor={row => tab + ':' + row.id} initialNumToRender={8}
+      contentContainerStyle={s.content} keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={header} ListFooterComponent={footer}
+      renderItem={({ item: row }) => discussion
+        ? <Tile title={(row.author || 'You') + ' - ' + row.at} note={row.text} />
+        : <Toggle label={row.title} value={row.done}
+          onChange={done => update({ subtasks: subtasks.map(t => t.id === row.id ? { ...t, done } : t) })} />} />
   </Screen>;
 }

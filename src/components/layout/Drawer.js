@@ -8,11 +8,17 @@ import IconButton from '../common/IconButton';
 import NeoBox from '../common/NeoBox';
 import { colors } from '../../styles/theme';
 
+const icons = {
+  Home: '⌂', Projects: '▦', 'Work items': '◈', Board: '▤', Cycles: '◷', Modules: '◇',
+  Calendar: '▦', Milestones: '◇', Initiatives: '✦', Pages: '▧', Analytics: '◒',
+  Team: '♙', Notifications: '♢', Account: '◉',
+};
+
 function NavItem({ label, active, onPress }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: active }}
       style={[styles.nav, active && styles.navActive]}>
-      <Text style={styles.symbol}>{active ? "◆" : "◇"}</Text>
+      <Text accessible={false} style={styles.symbol}>{icons[label]}</Text>
       <Text style={[styles.navText, active && styles.activeText]}>{label}</Text>
     </Pressable>
   );
@@ -37,19 +43,20 @@ export default function Drawer({ open, onClose, active, name, user = undefined, 
   if (open && !visible) setVisible(true);
 
   useEffect(() => {
+    if (!visible) return;
     const animation = Animated.parallel([
       Animated.timing(x, { toValue: open ? 0 : -drawerW - 10, duration: 200, useNativeDriver: true }),
       Animated.timing(fade, { toValue: open ? 1 : 0, duration: 200, useNativeDriver: true }),
     ]);
     animation.start(({ finished }) => { if (finished && !open) { setVisible(false); onClosed?.(); } });
     return () => animation.stop();
-  }, [open, drawerW, x, fade, onClosed]);
+  }, [visible, open, drawerW, x, fade, onClosed]);
 
   if (!visible) return null;
   return (
     <Modal transparent visible={visible} onRequestClose={onClose}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.overlay, { opacity: fade }]}>
-        <Pressable style={styles.flex} onPress={onClose} accessibilityLabel="Close navigation" />
+        <Pressable style={styles.flex} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close navigation" />
       </Animated.View>
 
       <Animated.View style={[styles.drawer, { width: drawerW, transform: [{ translateX: x }] }]}>
@@ -72,7 +79,8 @@ export default function Drawer({ open, onClose, active, name, user = undefined, 
           </View>
 
           <View style={styles.chip}>
-            <Text style={styles.chipText}>{name.toUpperCase()}</Text>
+            <View style={styles.statusDot} />
+            <Text style={styles.chipText}>{name === 'StoryOn' ? 'GUILD SANCTUARY · LEVEL 2' : name.toUpperCase()}</Text>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>

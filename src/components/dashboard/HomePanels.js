@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { FlatList, Text, useWindowDimensions, View } from 'react-native';
 import { Welcome as welcome, CampaignsPanel as campaigns, QuestsPanel as quests } from '../../styles/dashboard';
 import { ui } from '../../styles/ui';
@@ -18,7 +18,9 @@ export function Welcome({ name }) {
   );
 }
 
-export function CampaignsPanel({ projects, onOpenProject, onAll }) {
+export const CampaignsPanel = memo(Campaigns);
+
+function Campaigns({ projects, onOpenProject, onAll }) {
   const { width: screenW } = useWindowDimensions();
   const containerW = Math.min(screenW, 480);
   const cardW = Math.round((containerW - 30 - 26) * 0.78);

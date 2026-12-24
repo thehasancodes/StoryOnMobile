@@ -1,28 +1,23 @@
 import { CalendarPanel as styles } from '../../styles/dashboard';
 import React, { useState, useMemo } from 'react';
-import { View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, useWindowDimensions } from 'react-native';
 import { dateKey } from '../../workspace/model';
-import { eventsOnDay, validDate } from '../../utils/planningDates';
+import { validDate } from '../../utils/planningDates';
 import NeoBox from '../common/NeoBox';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 function WeekGrid({ children }) {
   const { width, fontScale } = useWindowDimensions();
-  // Allow two scaled digits, plus the cell padding and selection border.
-  const minWidth = Math.ceil((18 * fontScale + 7) * DAYS.length);
   const shortLabels = width / fontScale < 310;
-  const grid = <View style={[styles.grid, { minWidth }]}>
+  return <View style={styles.grid}>
     {DAYS.map(day => (
       <View key={day} style={styles.cell}>
-        <Text style={styles.dow} accessibilityLabel={day}>{day.slice(0, shortLabels ? 1 : 3).toUpperCase()}</Text>
+        <Text style={styles.dow} numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={day}>{day.slice(0, shortLabels ? 1 : 3).toUpperCase()}</Text>
       </View>
     ))}
     {children}
   </View>;
-  return <ScrollView horizontal contentContainerStyle={styles.gridContent} alwaysBounceHorizontal={false}>
-    {grid}
-  </ScrollView>;
 }
 
 const sameDay = (a, b) =>
@@ -49,18 +44,22 @@ function CalendarContent({ items, events, initialDay, onSelect, todayKey }) {
   });
   const [shown, setShown] = useState(selected);
 
-  const deadlines = useMemo(() => new Set(items.map(i => i.due)), [items]);
+  const deadlines = useMemo(() => {
+    const dates = new Set();
+    for (const item of items) if (item.due) dates.add(item.due);
+    return dates;
+  }, [items]);
   const y = shown.getFullYear();
   const m = shown.getMonth();
-  const offset = (new Date(y, m, 1).getDay() + 6) % 7; // Monday-first
-  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const cells = useMemo(() => {
+    const offset = (new Date(y, m, 1).getDay() + 6) % 7; // Monday-first
+    const last = new Date(y, m + 1, 0).getDate();
+    return Array.from({ length: 42 }, (_, i) => {
+      const day = i - offset + 1;
+      return day < 1 || day > last ? null : new Date(y, m, day);
+    });
+  }, [y, m]);
   const monthName = shown.toLocaleString(undefined, { month: 'long' });
-
-  const cells = Array.from({ length: 42 }, (_, i) => {
-    const d = i - offset + 1;
-    return d < 1 || d > daysInMonth ? null : new Date(y, m, d);
-  });
-
   const shift = (n) => setShown(new Date(y, m + n, 1));
 
   return (
@@ -82,11 +81,12 @@ function CalendarContent({ items, events, initialDay, onSelect, todayKey }) {
           if (!date) return <View key={i} style={styles.cell} />;
           const isToday = sameDay(date, today);
           const isSel = sameDay(date, selected);
-          const hasEvents = deadlines.has(dateKey(date)) || eventsOnDay(events, dateKey(date)).length > 0;
+          const key = dateKey(date);
+          const hasEvents = deadlines.has(key) || events.some(event => event.start <= key && event.end >= key);
           return (
             <View key={i} style={styles.cell}>
               <Pressable
-                accessibilityRole="button" onPress={() => { setSelected(date); onSelect?.(dateKey(date)); }}
+                accessibilityRole="button" onPress={() => { setSelected(date); onSelect?.(key); }}
                 accessibilityLabel={`${monthName} ${date.getDate()}, ${y}${hasEvents ? ', has scheduled work' : ''}`}
                 accessibilityState={{ selected: isSel }}
                 style={[
@@ -95,7 +95,7 @@ function CalendarContent({ items, events, initialDay, onSelect, todayKey }) {
                   !isToday && isSel && styles.selected,
                 ]}
               >
-                <Text style={[styles.dayText, isToday && styles.todayText]}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.dayText, isToday && styles.todayText]}>
                   {date.getDate()}
                 </Text>
                 {hasEvents && <View style={styles.marker} />}

@@ -1,4 +1,4 @@
-import { createResourceService } from './resourceContracts.js';
+import { createResourceService, readTogether } from './resourceContracts.js';
 
 const collections = ['projects', 'items', 'members', 'cycles', 'modules', 'pages', 'milestones', 'initiatives', 'notifications'];
 export const emptyWorkspace = () => ({ projects: [], items: [], members: [], cycles: [], modules: [], pages: [], milestones: [], initiatives: [], notifications: [], settings: { name: 'StoryOn' } });
@@ -30,19 +30,17 @@ export function createRemoteWorkspace(api) {
   const staleAfter = 5 * 60 * 1000;
   const retryAfter = 30000;
   async function read(keys, signal) {
-    const results = await Promise.allSettled(keys.map(key =>
-      key === 'analytics' ? resources.analytics(signal) : resources.list(key, signal)));
+    let results;
+    try {
+      results = await readTogether(keys.map(key =>
+        key === 'analytics' ? resources.analytics(signal) : resources.list(key, signal)));
+    } catch (error) {
+      if (!signal?.aborted) for (const key of keys) failed.set(key, Date.now());
+      throw error;
+    }
     if (signal?.aborted) throw Error('Read cancelled');
     const patch = {};
-    const errors = [];
-    results.forEach((result, index) => {
-      if (result.status === 'fulfilled') patch[keys[index]] = result.value;
-      else errors.push(result.reason);
-    });
-    if (errors.length) {
-      for (const key of keys) failed.set(key, Date.now());
-      throw errors.find(error => [401, 403].includes(error.status)) || errors[0];
-    }
+    keys.forEach((key, index) => { patch[key] = results[index]; });
     // An item-only read can make otherwise fresh dashboard aggregates obsolete.
     if (keys.includes('items')) {
       for (const key of ['analytics', 'cycles', 'members', 'projects']) updated.delete(key);

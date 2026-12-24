@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { Text, View } from 'react-native';
 import Screen from '../components/layout/Screen';
 import { CampaignsPanel, QuestsPanel, Welcome } from '../components/dashboard/HomePanels';
@@ -13,9 +13,13 @@ import { useWorkspace } from '../workspace/Workspace';
 import { firstMatching, transition } from '../workspace/model';
 import { ui as s } from '../styles/ui';
 
+const allProjects = () => go('Projects');
+const openProject = p => go('Work items', { project: p.id });
+
 export default function Home() {
   const { data, save, summary, refresh, refreshing, user, today } = useWorkspace();
   const { remaining, completed, campaigns, tasks } = summary;
+  const active = useMemo(() => campaigns.filter(p => !p.archived), [campaigns]);
   const scroll = useRef(null);
   const membersY = useRef(0);
   const cycle = data.cycles.find(c => c.status === 'Current');
@@ -30,11 +34,10 @@ export default function Home() {
       <Button disabled={refreshing} onPress={() => refresh()}>Refresh</Button>
     </View>
     <StatsRow remaining={remaining} completed={completed} cycle={cycle} />
-    <CampaignsPanel projects={campaigns.filter(p => !p.archived)} onAll={() => go('Projects')}
-      onOpenProject={p => go('Work items', { project: p.id })} />
+    <CampaignsPanel projects={active} onAll={allProjects} onOpenProject={openProject} />
     <QuestsPanel today={today} tasks={firstMatching(tasks, 4, task => !task.done)} onComplete={completeQuest}
       onViewAll={() => go('Work items')} refreshing={refreshing} />
-    <Panel title="Recently created work 🌱" subtitle="Recent work across your projects" actionLabel="View all →" onAction={() => go('Work items')}>
+    <Panel title="Latest activity 🌱" subtitle="Recently created work across your projects" actionLabel="View all →" onAction={() => go('Work items')}>
       <View style={s.space}>
         {!tasks.length && <Text style={s.muted}>No work items yet.</Text>}
         {tasks.slice(0, 5).map(item => <Tile key={item.id} title={item.title}

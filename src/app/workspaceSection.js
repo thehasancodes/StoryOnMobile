@@ -22,7 +22,7 @@ export default function WorkspaceSection() {
   const { data } = useWorkspace();
   const largeTeam = Content === Team && data.members.length > 12;
   if (!Content) return <Redirect href="/" />;
-  return <Screen title={title} refreshable={title !== 'Account'} scroll={!largeTeam && Content !== Pages && Content !== WorkList && Content !== Board} key={title}>
+  return <Screen title={title} refreshable={title !== 'Account'} scroll={!largeTeam && ![Pages, Projects, WorkList, Board, Notifications].includes(Content)} key={title}>
     <Content windowMembers={largeTeam} title={title} search={title === 'Search'} />
   </Screen>;
 }

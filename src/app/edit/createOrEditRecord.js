@@ -28,8 +28,10 @@ function EditorForm({ params }) {
   const initial = useRef(form);
   const submitting = useRef(false);
   const focused = useRef(false);
+  const saved = useRef(false);
   useFocusEffect(useCallback(() => {
     focused.current = true;
+    if (saved.current) back();
     return () => { focused.current = false; };
   }, []));
   const editing = !!record;
@@ -52,10 +54,13 @@ function EditorForm({ params }) {
     submitting.current = true;
     setBusy(true);
     try {
-      if (await save(kind, patch, record?.id, 'Saved.') && focused.current) back();
+      saved.current = await save(kind, patch, record?.id, 'Saved.');
+      if (saved.current && focused.current) back();
     } finally {
-      submitting.current = false;
-      setBusy(false);
+      if (!saved.current) {
+        submitting.current = false;
+        setBusy(false);
+      }
     }
   }
 

@@ -64,11 +64,13 @@ function ConnectedWorkspace({ service, accountService, children }) {
   const dataRef = useRef(null);
   const requests = useRef(new Map());
   const owners = useRef(new Map());
+  const sessionId = data?.session;
   const retainDetails = useCallback(id => {
+    if (!sessionId || dataRef.current?.session !== sessionId) return;
     const counts = owners.current;
     counts.set(id, (counts.get(id) || 0) + 1);
     return () => {
-      if (!counts.has(id)) return;
+      if (dataRef.current?.session !== sessionId || !counts.has(id)) return;
       if (counts.get(id) > 1) {
         counts.set(id, counts.get(id) - 1);
         return;
@@ -76,32 +78,39 @@ function ConnectedWorkspace({ service, accountService, children }) {
       counts.delete(id);
       requests.current.get(id)?.controller.abort();
       requests.current.delete(id);
-      if (!dataRef.current?.session) return;
       const next = withoutClosedDetails(dataRef.current, counts);
       if (next !== dataRef.current) {
         dataRef.current = next;
         setData(next);
       }
     };
-  }, []);
+  }, [sessionId]);
   const toast = useRef(null);
   const notify = useCallback(message => toast.current?.(message), []);
   const { items, projects, members, analytics } = data || {};
   const today = useToday();
   const summary = useMemo(() => items && summarize({ items, projects, members, analytics }, today), [items, projects, members, analytics, today]);
-  const canManage = canManageWorkspace(user, members || []);
+  const canManage = useMemo(() => canManageWorkspace(user, members || []), [user, members]);
 
-  const clearSession = useCallback(() => {
-    cancelRead();
+  const discardRequests = useCallback(() => {
+    reading.current?.abort();
+    reading.current = null;
     recovery.current = null;
     for (const request of requests.current.values()) request.controller.abort();
     requests.current.clear();
     owners.current.clear();
+    dataRef.current = null;
+  }, []);
+  useEffect(() => discardRequests, [discardRequests]);
+
+  const clearSession = useCallback(() => {
+    discardRequests();
+    setRefreshing(false);
     dataRef.current = emptyWorkspace();
     notify('');
     setUser(null);
     setData(dataRef.current);
-  }, [notify, cancelRead]);
+  }, [notify, discardRequests]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -173,19 +182,18 @@ function ConnectedWorkspace({ service, accountService, children }) {
   }
 
   const loadItemDetails = useCallback(async id => {
-    if (!user) return;
-    const session = dataRef.current?.session;
+    if (!sessionId || sessionId !== dataRef.current?.session) return;
     try {
       const next = await loadDetails(dataRef, requests.current, service, id);
-      if (next && dataRef.current?.session === session) setData(dataRef.current);
+      if (next && dataRef.current?.session === sessionId) setData(dataRef.current);
     } catch (error) {
-      if ([401, 403].includes(error.status) && dataRef.current?.session === session) clearSession();
+      if ([401, 403].includes(error.status) && dataRef.current?.session === sessionId) clearSession();
       throw error;
     }
-  }, [service, user, clearSession]);
+  }, [service, sessionId, clearSession]);
 
   const refresh = useCallback(async (title = 'Home', automatic = false) => {
-    if (busy.current || !user || !dataRef.current?.session || (automatic && reading.current)) return;
+    if (busy.current || !sessionId || sessionId !== dataRef.current?.session || (automatic && reading.current)) return;
     const pending = recovery.current;
     if (pending && automatic) return;
     cancelRead();
@@ -214,7 +222,7 @@ function ConnectedWorkspace({ service, accountService, children }) {
         setRefreshing(false);
       }
     }
-  }, [user, service, clearSession, notify, cancelRead]);
+  }, [sessionId, service, clearSession, notify, cancelRead]);
 
   function reload() {
     if (busy.current) return;
@@ -229,7 +237,7 @@ function ConnectedWorkspace({ service, accountService, children }) {
     : <ActivityIndicator accessibilityLabel="Loading workspace" />}</View>;
 
   async function authenticate(signup, values) {
-    if (busy.current) return false;
+    if (busy.current || dataRef.current?.session) return false;
     busy.current = true;
     setAuthNotice('');
     try {
@@ -242,11 +250,16 @@ function ConnectedWorkspace({ service, accountService, children }) {
     return true;
   }
   async function signOut() {
+    if (!sessionId || sessionId !== dataRef.current?.session) return;
     if (busy.current) throw Error('Wait for your current change to finish.');
     busy.current = true;
     cancelRead();
     try { await accountService.signOut(); }
     catch (error) {
+      if (error.status === 403) {
+        setAuthNotice('Local session cleared. Server sign-out could not be confirmed.');
+        return clearSession();
+      }
       if (error.status !== 401) throw Error('Sign-out failed. Check your connection and try again.');
     } finally { busy.current = false; }
     clearSession();

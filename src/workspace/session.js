@@ -39,11 +39,12 @@ export function withoutClosedDetails(data, owners) {
 // A request belongs to one signed-in session. Unrelated workspace updates may finish first.
 export function loadDetails(dataRef, requests, service, id) {
   if (requests.has(id)) return requests.get(id).promise;
+  const session = dataRef.current?.session;
   const item = dataRef.current?.items.find(row => row.id === id);
   if (!item) return Promise.resolve();
   const controller = new AbortController();
   const promise = service.itemDetails(id, controller.signal).then(details => {
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted || dataRef.current?.session !== session) return;
     const current = dataRef.current;
     const latest = current?.items.find(row => row.id === id);
     if (!latest || (latest.detailsLoaded && latest.comments !== item.comments)) return;

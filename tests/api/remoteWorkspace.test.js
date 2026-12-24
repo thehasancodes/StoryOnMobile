@@ -201,3 +201,22 @@ test('recovery after a confirmed write is read-only and uses the latest workspac
   assert.equal(latest.items, currentItems);
   assert.deepEqual(calls, ['readAllNotifications', 'listNotifications', 'listNotifications']);
 });
+
+test('comment reconciliation costs three calls and status refreshes all authoritative totals', async () => {
+  const item = { id: 'a', title: 'Task', project: 'p', status: 'Todo', priority: 'Low', labels: [], comments: [], subtasks: [] };
+  const current = { ...emptyWorkspace(), items: [item] };
+  const calls = [];
+  const service = createRemoteWorkspace({ async call(name) {
+    calls.push(name);
+    if (name === 'createComment') return { id: 'c', body: 'new' };
+    if (name === 'analytics') return metrics;
+    return name === 'listItems' ? [item] : [];
+  } });
+  await service.commit(current, { resource: 'items', id: 'a', values: { comments: [{ text: 'new' }] } });
+  assert.deepEqual(calls, ['createComment', 'listComments', 'listSubtasks']);
+  calls.length = 0;
+  await service.commit(current, { resource: 'items', id: 'a', values: { status: 'Done' } });
+  assert.equal(calls.length, 11);
+  assert.equal(calls[0], 'moveItem');
+  assert.ok(['analytics', 'listMembers', 'listCycles', 'listProjects', 'listItems'].every(name => calls.includes(name)));
+});

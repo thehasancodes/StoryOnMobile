@@ -17,13 +17,14 @@ function Hamburger() {
   );
 }
 
-export default function Header({ onMenu, onNotifications, onProfile, onMembers, title, onSearch, onNew, members, unread }) {
+export default function Header({ onMenu, onNotifications, onProfile, onMembers, title, onSearch, onNew, members, activeMembers, unread }) {
   const { width, fontScale } = useWindowDimensions();
   // Make room for the wordmark before moving secondary actions to their own row.
   const compact = width < 240 + 135 * fontScale;
   const narrow = width < 190 + 110 * fontScale;
   const memberCount = members.length + (members.length === 1 ? ' member' : ' members');
   const avatars = members.slice(0, 3).map(m => m.avatar);
+  if (members.length > 3) avatars.push('+' + (members.length - 3));
   const notifications = (
     <View>
       <IconButton label={unread ? 'Notifications, unread' : 'Notifications'} onPress={onNotifications}>🔔</IconButton>
@@ -60,7 +61,7 @@ export default function Header({ onMenu, onNotifications, onProfile, onMembers, 
           <IconButton label="Search workspace" onPress={onSearch}>🔍</IconButton>
           <IconButton label="New work item" onPress={onNew}>＋</IconButton>
           <NeoBox offset={2} radius={12} borderWidth={2} onPress={onMembers}
-            accessibilityLabel={'View guild members, ' + memberCount} contentStyle={styles.people}>
+            accessibilityLabel={'View guild members, ' + memberCount + ', ' + activeMembers + ' active'} contentStyle={styles.people}>
             {!compact && title === 'Home' && avatars.length > 0 && <View style={styles.stack}>
               {avatars.map((a, i) => (
                 <View key={i} style={[styles.stackItem, { backgroundColor: stackColors[i], marginLeft: i ? -4 : 0 }]}>
@@ -68,7 +69,10 @@ export default function Header({ onMenu, onNotifications, onProfile, onMembers, 
                 </View>
               ))}
             </View>}
-            <Text style={styles.peopleText}>{memberCount}</Text>
+            <View>
+              <Text style={styles.peopleText}>{memberCount}</Text>
+              <Text style={styles.peopleText}>{activeMembers} Active</Text>
+            </View>
           </NeoBox>
         </View>
       </View>

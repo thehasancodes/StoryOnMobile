@@ -82,6 +82,17 @@ async function confirmedRow(resource, response) {
   }
 }
 
+// A network failure in one read must never mask a permission failure in another.
+export async function readTogether(reads) {
+  const results = await Promise.allSettled(reads);
+  const denied = results.find(r => r.status === 'rejected' && [401, 403].includes(r.reason?.status));
+  if (denied?.status === 'rejected') throw denied.reason;
+  return results.map(result => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  });
+}
+
 export function createResourceService(api) {
   const operations = { projects: 'Project', items: 'Item', members: 'Member', cycles: 'Cycle', modules: 'Module', pages: 'Page', milestones: 'Milestone', initiatives: 'Initiative' };
   return {
@@ -109,7 +120,7 @@ export function createResourceService(api) {
       return metrics;
     },
     async itemDetails(id, signal = undefined) {
-      const [comments, subtasks] = await Promise.all([
+      const [comments, subtasks] = await readTogether([
         api.call('listComments', { params: { id }, signal }), api.call('listSubtasks', { params: { id }, signal }),
       ]);
       if (!Array.isArray(comments) || !Array.isArray(subtasks)) throw Error('Invalid item details');

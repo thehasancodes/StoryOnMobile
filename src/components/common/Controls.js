@@ -35,7 +35,7 @@ export function Choices({ label = '', options, value, onChange, disabled = false
 export function Toggle({ label, value, onChange }) {
   return <View style={s.between}>
     <Text style={[s.label, s.flex]}>{label}</Text>
-    <Switch accessibilityLabel={label} value={!!value} onValueChange={onChange} trackColor={{ true: colors.mint }} />
+    <Switch accessibilityRole="switch" accessibilityState={{ checked: !!value }} accessibilityLabel={label} value={!!value} onValueChange={onChange} trackColor={{ true: colors.mint }} />
   </View>;
 }
 

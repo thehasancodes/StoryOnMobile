@@ -21,10 +21,10 @@ export const ui = StyleSheet.create({
   tag: { fontFamily: f.bold, fontSize: 11, color: c.muted, letterSpacing: 0.6 },
   error: { fontFamily: f.medium, fontSize: 14, color: '#a52131' },
   // Forms, buttons and selectable chips
-  button: { paddingVertical: 10, paddingHorizontal: 13, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
+  button: { paddingVertical: 10, paddingHorizontal: 13, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   input: { ...border, paddingHorizontal: 11, paddingVertical: 10, minHeight: 46, fontFamily: f.regular, fontSize: 15, backgroundColor: c.white, color: c.ink },
   multiline: { minHeight: 120, textAlignVertical: 'top' },
-  chip: { ...border, paddingVertical: 9, paddingHorizontal: 11, minHeight: 40, justifyContent: 'center', backgroundColor: c.cream, borderColor: c.line },
+  chip: { ...border, paddingVertical: 9, paddingHorizontal: 11, minHeight: 44, justifyContent: 'center', backgroundColor: c.cream, borderColor: c.line },
   selected: { borderColor: c.ink, backgroundColor: c.mint },
   pressed: { opacity: 0.62 },
   // Lists, board columns and charts

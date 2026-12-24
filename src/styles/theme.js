@@ -3,7 +3,7 @@ export const colors = {
   paper: '#fff9e9',
   canvas: '#faf4e6',
   ink: '#1a1423',
-  muted: '#766d7d',
+  muted: '#685e70',
   mint: '#4ae3b5',
   green: '#4ade80',
   purple: '#c084fc',

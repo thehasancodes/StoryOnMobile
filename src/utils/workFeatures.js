@@ -17,12 +17,17 @@ export function groupedWork(items, group, projects) {
   });
 }
 
+const quickLinks = ['Projects', 'Work items', 'Board', 'Team'];
+
 export function searchCommands(data, sections, query) {
   const term = query.trim().toLowerCase();
+  const links = name => ({ id: 'nav:' + name, label: 'Open ' + name, action: 'navigate', target: name });
   const commands = [
-    ...[['items', 'work item'], ['projects', 'project'], ['pages', 'page'], ['cycles', 'cycle'], ['modules', 'module'], ['milestones', 'milestone'], ['initiatives', 'initiative']]
+    { id: 'new:items', label: 'Create work item', action: 'create', target: 'items' },
+    ...quickLinks.filter(name => sections.includes(name)).map(links),
+    ...[['projects', 'project'], ['pages', 'page'], ['cycles', 'cycle'], ['modules', 'module'], ['milestones', 'milestone'], ['initiatives', 'initiative']]
       .map(([kind, label]) => ({ id: 'new:' + kind, label: 'Create ' + label, action: 'create', target: kind })),
-    ...sections.map(name => ({ id: 'nav:' + name, label: 'Open ' + name, action: 'navigate', target: name })),
+    ...sections.filter(name => !quickLinks.includes(name)).map(links),
     ...data.projects.map(project => ({ id: 'project:' + project.id, label: 'Project: ' + project.name, action: 'project', target: project.id })),
     ...data.pages.map(page => ({ id: 'page:' + page.id, label: 'Page: ' + page.title, action: 'page', target: page.id })),
   ];

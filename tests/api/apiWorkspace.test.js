@@ -343,3 +343,50 @@ test('discussion memory follows mounted owners and preserves unrelated item iden
   assert.deepEqual(next.items[1].subtasks, []);
   assert.equal(next.items[1].detailsLoaded, false);
 });
+
+test('late reads and writes cannot enter a different session even with the same item ID', async () => {
+  const snapshot = () => ({ ...emptyWorkspace(), session: Symbol(), items: [{ id: 'same' }] });
+  const ref = { current: snapshot() };
+  const requests = new Map();
+  let finishRead, finishWrite;
+  const read = loadDetails(ref, requests, {
+    itemDetails: () => new Promise(resolve => { finishRead = resolve; }),
+  }, 'same');
+  const write = commitLatest(ref, () => new Promise(resolve => { finishWrite = resolve; }), {});
+  const other = snapshot();
+  ref.current = other;
+  finishRead({ comments: ['private'] });
+  finishWrite({ items: [] });
+  assert.equal(await read, undefined);
+  assert.equal(await write, null);
+  assert.equal(ref.current, other);
+  assert.equal(requests.size, 0);
+});
+
+test('detail permission failures take precedence over earlier offline failures', async () => {
+  for (const status of [401, 403]) {
+    const service = createResourceService({ async call(name) {
+      if (name === 'listComments') throw Error('Offline');
+      await Promise.resolve();
+      throw Object.assign(Error('Denied'), { status });
+    } });
+    await assert.rejects(service.itemDetails('a'), { status });
+  }
+});
+
+test('repeated detail visits release all history and reject malformed replies', async () => {
+  const ref = { current: { session: Symbol(), items: [{ id: 'a' }] } };
+  const requests = new Map();
+  const service = { itemDetails: async () => ({ comments: [{ id: 'c' }], subtasks: [] }) };
+  for (let i = 0; i < 100; i++) {
+    await loadDetails(ref, requests, service, 'a');
+    assert.equal(ref.current.items[0].comments.length, 1);
+    ref.current = withoutClosedDetails(ref.current, new Map());
+    assert.deepEqual(ref.current.items[0].comments, []);
+    assert.equal(requests.size, 0);
+  }
+  const malformed = createResourceService({ call: async () => null });
+  await assert.rejects(loadDetails(ref, requests, malformed, 'a'), /Invalid item details/);
+  assert.equal(requests.size, 0);
+  assert.equal(ref.current.items[0].detailsLoaded, false);
+});
